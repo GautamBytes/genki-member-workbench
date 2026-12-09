@@ -20,14 +20,12 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
 
-  // Linked Claims PDF lookup state
   const [selectedClaimDocId, setSelectedClaimDocId] = useState<string>(
     timeline.claimDocuments[0]?.documentId ?? ""
   );
   const [linkedUploadDateOverride, setLinkedUploadDateOverride] = useState("2026-11-18");
   const [linkedContradictionDate, setLinkedContradictionDate] = useState("");
 
-  // Separate manual lookup form state
   const [visitTitle, setVisitTitle] = useState("Manual Visit Policy Check");
   const [visitProvider, setVisitProvider] = useState("Ortopedia Andina Consultorio, Bogotá");
   const [visitDate, setVisitDate] = useState("2026-10-24");
@@ -123,12 +121,14 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
     }
   }
 
-  const hasPendingContract = member.periods.some((p) => p.status === "PENDING_CONFIRMATION");
+  const elenaHasPending = timeline.members
+    .find((m) => m.memberId === "mem_elena")
+    ?.periods.some((p) => p.status === "PENDING_CONFIRMATION");
 
   return (
     <div className="stack-md">
-      {/* Top Staggered Rollout Comparison Card */}
-      <section className="card">
+      {/* 1. Header + Soft Pale-Lime / Pale-Sky Staggered Member Comparison */}
+      <section className="card stack-md">
         <div className="row-between">
           <div>
             <div className="eyebrow">Member Center · Contract & Document Version Timeline</div>
@@ -136,38 +136,39 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
               Policy Transition Timeline
             </h2>
             <p className="section-sub">
-              Applies Genki’s <strong>September 1, 2026 Native terms</strong> (launched late
-              September 2026 on <code className="mono">{timeline.comparison.termsLaunchDate}</code>)
-              to each member’s own renewal date.{" "}
-              <strong>Document version lookup is separate from claim eligibility.</strong>
+              Genki’s <strong>September 1, 2026 Native terms</strong> (launched{" "}
+              <span className="mono">{timeline.comparison.termsLaunchDate}</span>) activate on each
+              member’s own renewal date. Document lookup is separate from claim eligibility.
             </p>
           </div>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => void handleRunEvals()}
-            disabled={busy}
-            data-testid="run-policy-evals-btn"
-          >
-            Run Policy Eval Suite (10 cases)
-          </button>
+          <div className="row">
+            <span className="badge badge-neutral">Version Lookup ≠ Claim Eligibility</span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void handleRunEvals()}
+              disabled={busy}
+              data-testid="run-policy-evals-btn"
+            >
+              Run Policy Eval Suite (10 cases)
+            </button>
+          </div>
         </div>
 
-        {/* Staggered Anniversaries Comparison */}
-        <div className="grid-2" style={{ marginTop: 14 }}>
-          {timeline.comparison.members.map((cm) => (
-            <div key={cm.memberId} className="card-subtle">
+        <div className="grid-2">
+          {timeline.comparison.members.map((cm, idx) => (
+            <div key={cm.memberId} className={idx === 0 ? "card-lime" : "card-sky"}>
               <div className="row-between">
-                <strong>{cm.name}</strong>
-                <span className="badge badge-teal">Effective {cm.effectiveDate}</span>
+                <strong style={{ fontSize: 16 }}>{cm.name}</strong>
+                <span className="badge badge-dark tabular">Effective {cm.effectiveDate}</span>
               </div>
-              <div style={{ fontSize: 12.5, color: "var(--ink-muted)", marginTop: 6 }}>
-                Same late-Sept 2026 launch notice (<code className="mono">2026-09-24</code>) →
-                On <code className="mono">2026-11-10</code>, recorded policy version is{" "}
-                <code className="mono" style={{ fontWeight: 600, color: "var(--ink)" }}>
-                  {cm.activeOnNov10_2026}
-                </code>
-                .
+              <div style={{ fontSize: 13.5, marginTop: 8 }}>
+                Active terms on <span className="mono">2026-11-10</span>:{" "}
+                <strong className="mono">{cm.activeOnNov10_2026}</strong>
+              </div>
+              <div className="meta-muted" style={{ marginTop: 4 }}>
+                Same late-Sept 2026 launch notice (<span className="mono">2026-09-24</span>),
+                applied on each member’s renewal anniversary.
               </div>
             </div>
           ))}
@@ -175,7 +176,7 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
       </section>
 
       {banner && (
-        <div className="callout callout-teal row-between" role="status" data-testid="policy-banner">
+        <div className="callout callout-lime row-between" role="status" data-testid="policy-banner">
           <span>{banner}</span>
           <button type="button" className="btn btn-sm" onClick={() => setBanner(null)}>
             Dismiss
@@ -183,15 +184,15 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
         </div>
       )}
 
-      {/* Member Selector */}
-      <section className="card">
-        <div className="row-between" style={{ marginBottom: 12 }}>
+      {/* 2. Member Switcher, Prominent Gaps / Pending Transitions & Contract Periods */}
+      <section className="card stack-md">
+        <div className="row-between">
           <div className="row">
             {timeline.members.map((m) => (
               <button
                 key={m.memberId}
                 type="button"
-                className={`btn ${m.memberId === member.memberId ? "btn-primary" : ""}`}
+                className={`btn btn-sm ${m.memberId === member.memberId ? "btn-dark" : ""}`}
                 onClick={() => setSelectedMemberId(m.memberId)}
                 data-testid={`select-member-${m.memberId}`}
               >
@@ -202,17 +203,15 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
               </button>
             ))}
           </div>
-          <span className="badge badge-neutral">
+          <span className="meta-muted">
             {member.nationality} · {member.renewalAnniversaryLabel}
           </span>
         </div>
 
-        {/* Coverage Gap Warning */}
         {member.detectedGaps.map((gap) => (
           <div
             key={`${gap.startDate}_${gap.endDate}`}
-            className="callout callout-red"
-            style={{ marginBottom: 14 }}
+            className="callout callout-error"
             data-testid="coverage-gap-banner"
           >
             <strong>
@@ -222,73 +221,76 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
           </div>
         ))}
 
-        {/* Contract Periods */}
-        <div className="eyebrow" style={{ marginBottom: 8 }}>
-          Recorded Contract Periods ({member.periods.length})
-        </div>
-        <div className="grid-2">
-          {member.periods.map((p) => {
-            const ver = versionMap.get(p.policyVersionId);
-            return (
-              <div
-                key={p.periodId}
-                className="card-subtle stack-sm"
-                data-testid={`period-${p.periodId}`}
-              >
-                <div className="row-between">
-                  <div>
-                    <strong>
-                      {p.product} · {p.tier}
-                    </strong>
-                    <div className="mono" style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-                      {p.startDate} → {p.endDate ?? "Ongoing"}
+        <div>
+          <div className="eyebrow" style={{ marginBottom: 10 }}>
+            Recorded Contract Periods ({member.periods.length})
+          </div>
+          <div className="grid-2">
+            {member.periods.map((p) => {
+              const ver = versionMap.get(p.policyVersionId);
+              return (
+                <div
+                  key={p.periodId}
+                  className={
+                    p.status === "PENDING_CONFIRMATION"
+                      ? "callout callout-amber stack-sm"
+                      : "card-subtle stack-sm"
+                  }
+                  data-testid={`period-${p.periodId}`}
+                >
+                  <div className="row-between">
+                    <div>
+                      <strong style={{ fontSize: 15 }}>
+                        {p.product} · {p.tier}
+                      </strong>
+                      <div className="mono" style={{ fontSize: 13, marginTop: 2 }}>
+                        {p.startDate} → {p.endDate ?? "Ongoing"}
+                      </div>
                     </div>
+                    {p.status === "CONFIRMED" && (
+                      <span className="badge badge-green">Confirmed</span>
+                    )}
+                    {p.status === "SCHEDULED" && (
+                      <span className="badge badge-sky">Scheduled Renewal</span>
+                    )}
+                    {p.status === "PENDING_CONFIRMATION" && (
+                      <span className="badge badge-amber">Pending confirmation · Inactive</span>
+                    )}
                   </div>
-                  {p.status === "CONFIRMED" && (
-                    <span className="badge badge-green">Confirmed</span>
-                  )}
-                  {p.status === "SCHEDULED" && (
-                    <span className="badge badge-blue">Scheduled Renewal</span>
-                  )}
-                  {p.status === "PENDING_CONFIRMATION" && (
-                    <span className="badge badge-amber">Pending confirmation · Inactive</span>
-                  )}
-                </div>
 
-                <div style={{ fontSize: 12.5 }}>
-                  <strong>Document Version:</strong>{" "}
-                  <code className="mono">{p.policyVersionId}</code> ({ver?.versionLabel})
-                </div>
-
-                <div style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>{p.notes}</div>
-
-                <div className="row-between" style={{ marginTop: 4 }}>
-                  <span style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>
-                    Source: {p.transitionSourceLabel}
-                  </span>
-                  {ver && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => setInspectVersion(ver)}
-                    >
-                      View Policy Source
-                    </button>
-                  )}
-                </div>
-
-                {!p.autoRenews && (
-                  <div style={{ fontSize: 12, color: "var(--amber)", fontWeight: 500 }}>
-                    Ends on {p.endDate} without automatic renewal.
+                  <div style={{ fontSize: 13.5 }}>
+                    <strong>Policy Version:</strong>{" "}
+                    <span className="badge badge-lime mono">{p.policyVersionId}</span>{" "}
+                    <span className="meta-muted">({ver?.versionLabel})</span>
                   </div>
-                )}
-              </div>
-            );
-          })}
+
+                  <div style={{ fontSize: 13, color: "var(--ink-muted)" }}>{p.notes}</div>
+
+                  {!p.autoRenews && (
+                    <div style={{ fontSize: 12.5, color: "var(--amber)", fontWeight: 600 }}>
+                      Ends on {p.endDate} without automatic renewal.
+                    </div>
+                  )}
+
+                  <div className="row-between" style={{ marginTop: 4 }}>
+                    <span className="meta-muted">{p.transitionSourceLabel}</span>
+                    {ver && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setInspectVersion(ver)}
+                      >
+                        View Policy Source
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* Policy Source Document Excerpt Drawer */}
       {inspectVersion && (
         <section className="card" data-testid="policy-source-drawer">
           <div className="row-between">
@@ -306,108 +308,32 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
               Close Source
             </button>
           </div>
-          <div className="pdf-sheet" style={{ marginTop: 10, minHeight: "auto" }}>
+          <div className="pdf-sheet" style={{ marginTop: 12, minHeight: "auto" }}>
             <pre>{inspectVersion.excerptMarkdown}</pre>
           </div>
         </section>
       )}
 
-      {/* Recorded Visits & Interactive Version Lookup */}
+      {/* 3. Linked Claims PDF Lookup + Visits Table + Manual Lookup */}
       <section className="card stack-md">
         <div className="row-between">
           <div>
             <h3 className="card-title">
-              Visits & Invoice Policy-Version Lookup — {member.name}
+              Visits & Policy-Version Lookup — {member.name}
             </h3>
             <p className="section-sub">
-              Maps each recorded visit date to its applicable contract document version. Claim
-              eligibility and payout decisions remain separate and belong to the insurer.
+              Uses the recorded visit date—not the upload date—to identify the applicable policy
+              version.
             </p>
           </div>
-          <span className="badge badge-neutral">Version Lookup ≠ Claim Eligibility</span>
         </div>
 
-        <div
-          className="table-scroll"
-          role="region"
-          aria-label="Recorded visits and policy version lookup"
-          tabIndex={0}
-        >
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Visit / Linked Document</th>
-                <th>Visit Date</th>
-                <th>Uploaded</th>
-                <th>Recorded Policy Version</th>
-                <th>Explanation</th>
-              </tr>
-            </thead>
-            <tbody>
-              {member.visits.map((v) => (
-                <tr key={v.visitId} data-testid={`visit-row-${v.visitId}`}>
-                  <td>
-                    <div style={{ fontWeight: 500 }}>{v.title}</div>
-                    <div className="row" style={{ fontSize: 12, color: "var(--ink-soft)", marginTop: 3 }}>
-                      <span>{v.provider}</span>
-                      {v.linkedDocumentUrl ? (
-                        <a
-                          href={v.linkedDocumentUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn btn-sm"
-                          data-testid={`open-linked-pdf-${v.visitId}`}
-                        >
-                          Open Linked PDF: {v.documentRef}
-                        </a>
-                      ) : (
-                        <span className="mono">{v.documentRef}</span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="mono">
-                    {v.visitDate ?? <span style={{ color: "var(--amber)" }}>Missing</span>}
-                    {v.conflictingDate && (
-                      <div style={{ fontSize: 11.5, color: "var(--red)" }}>
-                        Conflicts with {v.conflictingDate}
-                      </div>
-                    )}
-                    {v.ambiguousDateText && (
-                      <div style={{ fontSize: 11.5, color: "var(--amber)" }}>
-                        "{v.ambiguousDateText}"
-                      </div>
-                    )}
-                  </td>
-                  <td className="mono">{v.uploadedAt}</td>
-                  <td>
-                    {v.resolution.status === "RESOLVED_POLICY_VERSION" && (
-                      <span className="badge badge-teal mono">{v.resolution.policyVersionId}</span>
-                    )}
-                    {v.resolution.status === "PENDING_CONFIRMATION" && (
-                      <span className="badge badge-amber">Pending confirmation</span>
-                    )}
-                    {v.resolution.status === "COVERAGE_GAP" && (
-                      <span className="badge badge-red">Coverage gap</span>
-                    )}
-                    {v.resolution.status === "NEEDS_REVIEW" && (
-                      <span className="badge badge-amber">Needs review</span>
-                    )}
-                  </td>
-                  <td style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>
-                    {v.resolution.explanation}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Option A: Lookup using an actual Claims PDF from Screen 1 */}
-        <div className="card-subtle stack-sm" data-testid="linked-claims-pdf-lookup">
+        {/* Option A: Evidence-Backed Lookup Connected to Claims PDF */}
+        <div className="card-sky stack-sm" data-testid="linked-claims-pdf-lookup">
           <div className="row-between">
             <div>
               <div className="eyebrow">Evidence-Backed Lookup · Connected to Claims Episode</div>
-              <strong style={{ fontSize: 13.5 }}>
+              <strong style={{ fontSize: 15 }}>
                 Select an Existing Claims PDF for Policy-Version Lookup ({member.name})
               </strong>
             </div>
@@ -451,7 +377,7 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
             </div>
             <div className="field">
               <label htmlFor="linked-contradiction-date">
-                Optional Contradicting Evidence Date (triggers Needs review)
+                Optional Contradicting Date (Needs review)
               </label>
               <input
                 id="linked-contradiction-date"
@@ -463,12 +389,14 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
           </div>
 
           {selectedClaimDoc && (
-            <div className="row-between" style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>
+            <div className="row-between" style={{ fontSize: 13 }}>
               <span>
-                Selected PDF: <code className="mono">{selectedClaimDoc.filename}</code> · Recorded
-                visit date:{" "}
+                Visit date:{" "}
                 <strong className="mono">{selectedClaimDoc.visitDate ?? "Missing"}</strong> ·
-                Uploaded: <code className="mono">{linkedUploadDateOverride || selectedClaimDoc.uploadedAt}</code>
+                Uploaded:{" "}
+                <strong className="mono">
+                  {linkedUploadDateOverride || selectedClaimDoc.uploadedAt}
+                </strong>
               </span>
               <button
                 type="button"
@@ -483,12 +411,87 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
           )}
         </div>
 
+        <div
+          className="table-scroll"
+          role="region"
+          aria-label="Recorded visits and policy version lookup"
+          tabIndex={0}
+        >
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Visit / Linked Document</th>
+                <th>Visit Date</th>
+                <th>Uploaded</th>
+                <th>Recorded Policy Version</th>
+                <th>Explanation</th>
+              </tr>
+            </thead>
+            <tbody>
+              {member.visits.map((v) => (
+                <tr key={v.visitId} data-testid={`visit-row-${v.visitId}`}>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{v.title}</div>
+                    <div className="row" style={{ marginTop: 4 }}>
+                      <span className="meta-muted">{v.provider}</span>
+                      {v.linkedDocumentUrl ? (
+                        <a
+                          href={v.linkedDocumentUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="btn btn-sm"
+                          data-testid={`open-linked-pdf-${v.visitId}`}
+                        >
+                          Open Linked PDF: {v.documentRef}
+                        </a>
+                      ) : (
+                        <span className="meta-muted mono">{v.documentRef}</span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="mono">
+                    {v.visitDate ?? <span style={{ color: "var(--amber)" }}>Missing</span>}
+                    {v.conflictingDate && (
+                      <div style={{ fontSize: 11.5, color: "var(--error)" }}>
+                        Conflicts with {v.conflictingDate}
+                      </div>
+                    )}
+                    {v.ambiguousDateText && (
+                      <div style={{ fontSize: 11.5, color: "var(--amber)" }}>
+                        "{v.ambiguousDateText}"
+                      </div>
+                    )}
+                  </td>
+                  <td className="mono">{v.uploadedAt}</td>
+                  <td>
+                    {v.resolution.status === "RESOLVED_POLICY_VERSION" && (
+                      <span className="badge badge-lime mono">{v.resolution.policyVersionId}</span>
+                    )}
+                    {v.resolution.status === "PENDING_CONFIRMATION" && (
+                      <span className="badge badge-amber">Pending confirmation</span>
+                    )}
+                    {v.resolution.status === "COVERAGE_GAP" && (
+                      <span className="badge badge-error">Coverage gap</span>
+                    )}
+                    {v.resolution.status === "NEEDS_REVIEW" && (
+                      <span className="badge badge-amber">Needs review</span>
+                    )}
+                  </td>
+                  <td style={{ fontSize: 13, color: "var(--ink-muted)" }}>
+                    {v.resolution.explanation}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
         {/* Option B: Separate Manual Date Lookup */}
         <div className="card-subtle stack-sm">
           <div className="row-between">
             <div>
               <div className="eyebrow">Separate Option · Manual Lookup</div>
-              <strong style={{ fontSize: 13 }}>
+              <strong style={{ fontSize: 14 }}>
                 Manual Policy-Version Lookup (Without Linking a Claims PDF)
               </strong>
             </div>
@@ -507,7 +510,7 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
                 }
                 data-testid="quick-late-upload-btn"
               >
-                + Pre-Transition Visit Uploaded Afterward (Oct 24 → Nov 18)
+                + Late Upload (Oct 24 → Nov 18)
               </button>
               <button
                 type="button"
@@ -523,7 +526,7 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
                 }
                 data-testid="quick-missing-date-btn"
               >
-                + Missing Visit Date (Needs review)
+                + Missing Date (Needs review)
               </button>
               <button
                 type="button"
@@ -556,7 +559,7 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
               />
             </div>
             <div className="field">
-              <label htmlFor="pv-visit-date">Visit Date (leave blank for Missing)</label>
+              <label htmlFor="pv-visit-date">Visit Date (blank for Missing)</label>
               <input
                 id="pv-visit-date"
                 type="date"
@@ -609,7 +612,7 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
           <div className="row">
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className="btn btn-dark btn-sm"
               disabled={busy}
               onClick={() => void handleAddVisit()}
             >
@@ -619,51 +622,19 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
         </div>
       </section>
 
-      {/* Clearly Separated Simulated Partner Console for Elena's Pending Contract */}
-      <section className="partner-console" data-testid="policy-partner-console">
-        <div className="partner-console-header">
-          <div className="row">
-            <span className="partner-tag">Simulated Partner Console · Demo Only</span>
-            <strong style={{ fontSize: 13.5 }}>Mock Insurer Contract Confirmation</strong>
-          </div>
-          <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-            Proposed contracts stay Pending confirmation (inactive) until confirmed by the insurer
-          </span>
-        </div>
-        <div className="row">
-          <button
-            type="button"
-            className="btn btn-partner btn-sm"
-            disabled={busy || !timeline.members.find((m) => m.memberId === "mem_elena")?.periods.some((p) => p.status === "PENDING_CONFIRMATION")}
-            onClick={() => void handleConfirmPendingNative()}
-            data-testid="confirm-elena-native-btn"
-          >
-            Mock Insurer: Confirm Elena’s Genki Native Start (2026-12-20)
-          </button>
-          <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-            {hasPendingContract ||
-            timeline.members
-              .find((m) => m.memberId === "mem_elena")
-              ?.periods.some((p) => p.status === "PENDING_CONFIRMATION")
-              ? "Currently Pending confirmation (inactive)."
-              : "Elena's Native start date is now confirmed."}
-          </span>
-        </div>
-      </section>
-
-      {/* Labeled Policy Transition Evaluation Suite */}
+      {/* Labeled Evaluation Suite */}
       {evalResult && (
         <section className="card" data-testid="policy-eval-results">
-          <div className="row-between" style={{ marginBottom: 10 }}>
+          <div className="row-between" style={{ marginBottom: 12 }}>
             <div>
-              <div className="eyebrow">Deterministic Temporal-Policy Verification</div>
+              <div className="eyebrow">Deterministic Policy-Version Verification</div>
               <h3 className="card-title" style={{ marginTop: 2 }}>
                 Labeled Policy Transition Eval Suite — {evalResult.passed} / {evalResult.total}{" "}
                 passed
               </h3>
             </div>
             <span
-              className={`badge ${evalResult.failed === 0 ? "badge-green" : "badge-red"}`}
+              className={`badge ${evalResult.failed === 0 ? "badge-green" : "badge-error"}`}
             >
               {evalResult.passed} / {evalResult.total} passed
             </span>
@@ -676,40 +647,71 @@ export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
             tabIndex={0}
           >
             <table className="data-table">
-            <thead>
-              <tr>
-                <th>Case</th>
-                <th>Category</th>
-                <th>Scenario</th>
-                <th>Expected</th>
-                <th>Actual</th>
-                <th>Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {evalResult.cases.map((c) => (
-                <tr key={c.caseId}>
-                  <td className="mono">{c.caseId}</td>
-                  <td>{c.category}</td>
-                  <td>{c.description}</td>
-                  <td className="mono" style={{ fontSize: 12 }}>
-                    {c.expectedVersionId ?? c.expectedStatus}
-                  </td>
-                  <td className="mono" style={{ fontSize: 12 }}>
-                    {c.actualVersionId ?? c.actualStatus}
-                  </td>
-                  <td>
-                    <span className={`badge ${c.passed ? "badge-green" : "badge-red"}`}>
-                      {c.passed ? "PASS" : "FAIL"}
-                    </span>
-                  </td>
+              <thead>
+                <tr>
+                  <th>Case</th>
+                  <th>Category</th>
+                  <th>Scenario</th>
+                  <th>Expected</th>
+                  <th>Actual</th>
+                  <th>Result</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {evalResult.cases.map((c) => (
+                  <tr key={c.caseId}>
+                    <td className="mono">{c.caseId}</td>
+                    <td>{c.category}</td>
+                    <td>{c.description}</td>
+                    <td className="mono" style={{ fontSize: 12 }}>
+                      {c.expectedVersionId ?? c.expectedStatus}
+                    </td>
+                    <td className="mono" style={{ fontSize: 12 }}>
+                      {c.actualVersionId ?? c.actualStatus}
+                    </td>
+                    <td>
+                      <span className={`badge ${c.passed ? "badge-green" : "badge-error"}`}>
+                        {c.passed ? "PASS" : "FAIL"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
       )}
+
+      {/* Clearly Separated Simulated Partner Zone */}
+      <div className="partner-zone">
+        <section className="partner-console" data-testid="policy-partner-console">
+          <div className="partner-console-header">
+            <div className="row">
+              <span className="partner-tag">Simulated Partner Console · Demo Only</span>
+              <strong style={{ fontSize: 14 }}>Mock Insurer Contract Confirmation</strong>
+            </div>
+            <span className="meta-muted">
+              Proposed contracts stay Pending confirmation until confirmed by the insurer
+            </span>
+          </div>
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn-partner btn-sm"
+              disabled={busy || !elenaHasPending}
+              onClick={() => void handleConfirmPendingNative()}
+              data-testid="confirm-elena-native-btn"
+            >
+              Mock Insurer: Confirm Elena’s Genki Native Start (2026-12-20)
+            </button>
+            <span className="meta-muted">
+              {elenaHasPending
+                ? "Currently Pending confirmation (inactive)."
+                : "Elena's Native start date is now confirmed."}
+            </span>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

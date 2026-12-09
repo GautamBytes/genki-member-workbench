@@ -35,7 +35,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
   const [viewerMode, setViewerMode] = useState<"pdf" | "text">("pdf");
   const [memberNote, setMemberNote] = useState(episode.memberNote);
   const [feedback, setFeedback] = useState<{
-    tone: "teal" | "green" | "amber" | "red";
+    tone: "lime" | "green" | "amber" | "error";
     text: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,7 +44,6 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
   const [reviewReason, setReviewReason] = useState("");
   const [showSlipPanel, setShowSlipPanel] = useState(false);
 
-  // Editable extraction state for currently selected document
   const selectedDoc: ClaimDocumentRecord | null =
     episode.documents.find((d) => d.documentId === selectedDocId) ??
     episode.documents[0] ??
@@ -121,11 +120,11 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
         tone: "green",
         text: verifyAsInvoice
           ? `Saved verified invoice fields for ${selectedDoc.filename} and marked as itemized invoice.`
-          : `Saved extraction corrections for ${selectedDoc.filename}. Original extracted values remain preserved in the audit record.`
+          : `Saved extraction corrections for ${selectedDoc.filename}. Original extracted values remain preserved.`
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -143,12 +142,12 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       });
       onEpisodeUpdated(updated);
       setFeedback({
-        tone: "teal",
+        tone: "lime",
         text: `Removed ${doc.filename} from claimed expenses. The original PDF stays inspectable in this case and will not appear as a claimed expense in the submitted packet.`
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -165,12 +164,12 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       });
       onEpisodeUpdated(updated);
       setFeedback({
-        tone: "teal",
+        tone: "lime",
         text: `Restored ${doc.filename} to proposed claimed expenses for review.`
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -194,7 +193,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -221,7 +220,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -252,7 +251,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -267,12 +266,12 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       const updated = await api.saveDraft(memberNote);
       onEpisodeUpdated(updated);
       setFeedback({
-        tone: "teal",
-        text: `Draft saved to SQLite WAL (${updated.draftSavedAt}). You can reload and resume right where you left off.`
+        tone: "lime",
+        text: `Draft saved (${updated.draftSavedAt}). You can reload and resume where you left off.`
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -291,12 +290,12 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       setSelectedDocId(res.documentId);
       setShowSlipPanel(false);
       setFeedback({
-        tone: res.uploadOutcome === "ADDED" ? "green" : "teal",
+        tone: res.uploadOutcome === "ADDED" ? "green" : "lime",
         text: res.message
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -317,12 +316,12 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       onEpisodeUpdated(res.episode);
       setSelectedDocId(res.documentId);
       setFeedback({
-        tone: res.uploadOutcome === "ADDED" ? "green" : "teal",
+        tone: res.uploadOutcome === "ADDED" ? "green" : "lime",
         text: res.message
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -339,7 +338,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       onEpisodeUpdated(res.episode);
       if (res.idempotentReplay) {
         setFeedback({
-          tone: "teal",
+          tone: "lime",
           text: `Idempotent check: Packet ${res.packet.packetId} (hash ${res.packet.packetHash}) was already submitted. Zero duplicate packets created.`
         });
       } else {
@@ -351,11 +350,11 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
     } catch (err) {
       if (err instanceof ApiError) {
         setFeedback({
-          tone: "red",
+          tone: "error",
           text: `[${err.status} ${err.code}] ${err.message}`
         });
       } else {
-        setFeedback({ tone: "red", text: String(err) });
+        setFeedback({ tone: "error", text: String(err) });
       }
     } finally {
       setBusy(false);
@@ -375,7 +374,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -395,7 +394,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -419,12 +418,12 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
             ? "green"
             : res.supplementOutcome === "NEEDS_REVIEW"
               ? "amber"
-              : "teal",
+              : "lime",
         text: res.message
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -451,12 +450,12 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
             ? "green"
             : res.supplementOutcome === "NEEDS_REVIEW"
               ? "amber"
-              : "teal",
+              : "lime",
         text: res.message
       });
     } catch (err) {
       setFeedback({
-        tone: "red",
+        tone: "error",
         text: err instanceof ApiError ? `[${err.status} ${err.code}] ${err.message}` : String(err)
       });
     } finally {
@@ -479,107 +478,30 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
 
   return (
     <div className="stack-md">
-      {/* Header & KPI strip */}
-      <section className="card">
+      {/* 1. Hero + Next Action & Blockers FIRST */}
+      <section className="card stack-md">
         <div className="row-between">
           <div>
-            <div className="eyebrow">Compensation · Treatment Episode Workspace</div>
+            <div className="eyebrow">Compensation · Treatment Episode</div>
             <h2 className="section-title" style={{ marginTop: 4 }}>
               {episode.title}
             </h2>
             <p className="section-sub">
-              Member: <strong>{episode.memberName}</strong> · Location: {episode.city},{" "}
-              {episode.country} · Preserves every individual visit date and maps each supporting PDF
-              before mock submission.
+              {episode.memberName} · {episode.city}, {episode.country} ·{" "}
+              <span className="tabular">{episode.distinctVisitDates.length} visit dates</span>{" "}
+              preserved in one case
             </p>
           </div>
           <div className="row">
             <span
               className={`badge ${
-                episode.status === "DRAFT"
+                episode.status === "DRAFT" || episode.status === "INFO_REQUESTED"
                   ? "badge-amber"
-                  : episode.status === "INFO_REQUESTED"
-                    ? "badge-amber"
-                    : "badge-green"
+                  : "badge-green"
               }`}
             >
               Status: {episode.status.replace(/_/g, " ")}
             </span>
-          </div>
-        </div>
-
-        <div className="kpi-strip" style={{ marginTop: 14 }}>
-          <div className="kpi-box">
-            <div className="eyebrow">Uploads in Case</div>
-            <div className="kpi-value tabular">{episode.documents.length} PDFs</div>
-            <div className="kpi-sub">
-              {episode.documents.filter((d) => !d.isSupplement).length} primary ·{" "}
-              {episode.supplements.length} supplement(s)
-            </div>
-          </div>
-          <div className="kpi-box">
-            <div className="eyebrow">Preserved Visit Dates</div>
-            <div className="kpi-value tabular">{episode.distinctVisitDates.length} dates</div>
-            <div className="kpi-sub mono" style={{ fontSize: 11 }}>
-              {episode.distinctVisitDates[0]} →{" "}
-              {episode.distinctVisitDates[episode.distinctVisitDates.length - 1]}
-            </div>
-          </div>
-          <div className="kpi-box">
-            <div className="eyebrow">Active Claimed Total</div>
-            <div className="kpi-value tabular">
-              {formatMoney(episode.totalActiveCop, "COP")}
-            </div>
-            <div className="kpi-sub tabular">
-              ≈ €{episode.totalActiveEurEstimate.toFixed(2)} (illustrative FX)
-            </div>
-          </div>
-          <div className="kpi-box">
-            <div className="eyebrow">Submission Readiness</div>
-            <div className="kpi-value">
-              {episode.originalPacket
-                ? "1 Immutable Packet"
-                : episode.blockers.length === 0
-                  ? "Ready to Submit"
-                  : `${episode.blockers.length} Blocker(s)`}
-            </div>
-            <div className="kpi-sub">
-              {episode.originalPacket
-                ? `Hash ${episode.originalPacket.packetHash.slice(0, 12)}`
-                : "0 mock packets sent"}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {feedback && (
-        <div
-          className={`callout callout-${feedback.tone} row-between`}
-          role="status"
-          data-testid="claims-feedback"
-        >
-          <span>{feedback.text}</span>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setFeedback(null)}
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Pre-Submission Blockers & Primary Submission Actions */}
-      <section className="card">
-        <div className="row-between">
-          <div>
-            <h3 className="card-title">Pre-Submission Readiness & Mock Insurer Submission</h3>
-            <p className="section-sub">
-              Normal submission requires resolving suspected duplicates and attaching missing itemized
-              invoices. Coverage and reimbursement decisions belong to the insurer.
-            </p>
-          </div>
-          <div className="row">
             {!episode.originalPacket ? (
               <button
                 type="button"
@@ -593,7 +515,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
             ) : (
               <button
                 type="button"
-                className="btn"
+                className="btn btn-sm"
                 onClick={() => void handleSubmitNormal()}
                 disabled={busy}
                 data-testid="repeat-submit-btn"
@@ -604,15 +526,45 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
           </div>
         </div>
 
+        {feedback && (
+          <div
+            className={`callout callout-${feedback.tone} row-between`}
+            role="status"
+            data-testid="claims-feedback"
+          >
+            <span>{feedback.text}</span>
+            <button type="button" className="btn btn-sm" onClick={() => setFeedback(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Active Blockers Right Up Front */}
         {episode.blockers.length > 0 && !episode.originalPacket && (
-          <div className="stack-sm" style={{ marginTop: 12 }}>
+          <div className="stack-sm">
+            <div className="row-between">
+              <div className="eyebrow">
+                Next Steps Before Submission ({episode.blockers.length} blocker
+                {episode.blockers.length === 1 ? "" : "s"})
+              </div>
+              {firstSlip && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-dark"
+                  onClick={() => setShowSlipPanel((v) => !v)}
+                >
+                  {showSlipPanel ? "Hide Clinic Request Slip" : "Clinic Request Slip (EN/ES)"}
+                </button>
+              )}
+            </div>
+
             {episode.blockers.map((b) => {
               const docObj = episode.documents.find((d) => d.documentId === b.documentId) ?? null;
               return (
                 <div
                   key={`${b.code}_${b.documentId}`}
                   className={`callout ${
-                    b.code === "MISSING_ITEMIZED_INVOICE" ? "callout-red" : "callout-amber"
+                    b.code === "MISSING_ITEMIZED_INVOICE" ? "callout-error" : "callout-amber"
                   } row-between`}
                 >
                   <div>
@@ -647,25 +599,14 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                         </button>
                       )}
                     {b.code === "MISSING_ITEMIZED_INVOICE" && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => setShowSlipPanel((v) => !v)}
-                        >
-                          {showSlipPanel
-                            ? "Hide Clinic Request Slip"
-                            : "Clinic Request Slip (EN/ES)"}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-primary"
-                          onClick={() => void handleAttachItemizedFixture()}
-                          disabled={busy}
-                        >
-                          Attach Itemized Invoice PDF
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-dark"
+                        onClick={() => void handleAttachItemizedFixture()}
+                        disabled={busy}
+                      >
+                        Attach Itemized Invoice PDF
+                      </button>
                     )}
                   </div>
                 </div>
@@ -674,20 +615,20 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
           </div>
         )}
 
-        {/* Bilingual EN/ES Clinic Request Slip */}
+        {/* Bilingual EN/ES Clinic Request Slip (Pale Sky Surface for Calm Readability) */}
         {showSlipPanel && firstSlip && (
-          <div className="card-subtle stack-sm" style={{ marginTop: 12 }} data-testid="clinic-request-slip">
+          <div className="card-sky stack-sm" data-testid="clinic-request-slip">
             <div className="row-between">
               <div>
                 <div className="eyebrow">Ready to Copy or Print Locally</div>
-                <h4 className="card-title" style={{ marginTop: 2 }}>
+                <h3 className="card-title" style={{ marginTop: 2 }}>
                   Bilingual Clinic Request Slip — {firstSlip.provider} ({firstSlip.visitDate})
-                </h4>
+                </h3>
               </div>
               <div className="row no-print">
                 <button
                   type="button"
-                  className="btn btn-sm"
+                  className="btn btn-sm btn-dark"
                   onClick={() =>
                     void handleCopyClinicSlip(
                       `${firstSlip.englishText}\n\n---\n\n${firstSlip.spanishText}`
@@ -696,11 +637,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                 >
                   {copiedSlip ? "Copied EN + ES Slip" : "Copy EN + ES Slip"}
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => window.print()}
-                >
+                <button type="button" className="btn btn-sm" onClick={() => window.print()}>
                   Print Slip
                 </button>
               </div>
@@ -722,64 +659,9 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
           </div>
         )}
 
-        {/* Unavailable / Ambiguous Paperwork Review Path */}
-        {episode.hasUnavailablePaperworkReviewPath && (
-          <div className="card-subtle" style={{ marginTop: 12 }}>
-            <div className="row-between">
-              <div>
-                <strong style={{ fontSize: 13 }}>
-                  Itemized invoice unavailable or paperwork ambiguous?
-                </strong>
-                <div className="section-sub" style={{ marginTop: 2 }}>
-                  Normal submission stays blocked until an itemized invoice is attached. Where
-                  supported by the simulated insurer, you may open a manual review path with an
-                  explanation.
-                </div>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setShowReviewPath((v) => !v)}
-              >
-                {showReviewPath ? "Hide Review Path" : "Unavailable Paperwork Review Path"}
-              </button>
-            </div>
-
-            {showReviewPath && (
-              <div className="stack-sm" style={{ marginTop: 10 }}>
-                <div className="field">
-                  <label htmlFor="manual-review-reason">
-                    Explain why the itemized invoice cannot be obtained (min 12 chars)
-                  </label>
-                  <textarea
-                    id="manual-review-reason"
-                    rows={2}
-                    value={reviewReason}
-                    onChange={(e) => setReviewReason(e.target.value)}
-                    placeholder="Example: Clinic closed permanently after visit; only card terminal slip and doctor note available."
-                  />
-                </div>
-                <div className="row">
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-danger-outline"
-                    onClick={() => void handleSubmitManualReview()}
-                    disabled={busy}
-                  >
-                    Submit via Simulated Insurer Manual Review Path
-                  </button>
-                  <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-                    Does not guarantee acceptance; insurer reviewer decides.
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Immutable Packet & Versioned Supplements */}
+        {/* Immutable Packet & Versioned Supplements Evidence */}
         {episode.originalPacket && (
-          <div className="stack-sm" style={{ marginTop: 14 }}>
+          <div className="stack-sm">
             <div className="callout callout-green" data-testid="immutable-packet-card">
               <div className="row-between">
                 <div>
@@ -790,19 +672,22 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                       : "Manual Review Path"}
                     )
                   </strong>
-                  <div style={{ fontSize: 12.5, marginTop: 3 }}>
-                    Packet ID: <code className="mono">{episode.originalPacket.packetId}</code> ·
-                    SHA-256: <code className="mono">{episode.originalPacket.packetHash}</code> ·{" "}
-                    {episode.originalPacket.expenseCount} expenses ·{" "}
-                    {episode.originalPacket.documentCount} documents ·{" "}
-                    {formatMoney(episode.originalPacket.totalCop, "COP")}
+                  <div style={{ fontSize: 13.5, marginTop: 3 }}>
+                    <span className="tabular">
+                      {episode.originalPacket.expenseCount} expenses ·{" "}
+                      {episode.originalPacket.documentCount} documents ·{" "}
+                      {formatMoney(episode.originalPacket.totalCop, "COP")}
+                    </span>
+                  </div>
+                  <div className="meta-muted mono" style={{ marginTop: 4 }}>
+                    Packet {episode.originalPacket.packetId} · SHA-256{" "}
+                    {episode.originalPacket.packetHash}
                   </div>
                 </div>
                 <span className="badge badge-green">Locked · Unchanged</span>
               </div>
             </div>
 
-            {/* Open or Needs-Review Insurer Follow-up Request */}
             {activeLabRequest && (
               <div className="callout callout-amber stack-sm" data-testid="open-lab-request">
                 <div className="row-between">
@@ -811,11 +696,11 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                       Mock Insurer Follow-Up Request ({activeLabRequest.requestId}):{" "}
                       {activeLabRequest.requestedItem}
                     </strong>
-                    <div style={{ fontSize: 12.5, marginTop: 3 }}>{activeLabRequest.reason}</div>
+                    <div style={{ fontSize: 13, marginTop: 3 }}>{activeLabRequest.reason}</div>
                   </div>
                   <span
                     className={`badge ${
-                      activeLabRequest.status === "NEEDS_REVIEW" ? "badge-red" : "badge-amber"
+                      activeLabRequest.status === "NEEDS_REVIEW" ? "badge-error" : "badge-amber"
                     }`}
                   >
                     {activeLabRequest.status === "NEEDS_REVIEW"
@@ -825,7 +710,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                 </div>
 
                 {activeLabRequest.pendingReviewNote && (
-                  <div className="callout callout-red" data-testid="supplement-review-state">
+                  <div className="callout callout-error" data-testid="supplement-review-state">
                     <strong>Classification Uncertain — Needs Review:</strong>{" "}
                     {activeLabRequest.pendingReviewNote}
                   </div>
@@ -861,21 +746,20 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
               </div>
             )}
 
-            {/* Versioned Supplements Diff */}
             {episode.supplements.map((s) => (
               <div
                 key={s.supplementId}
-                className="callout callout-teal"
+                className="callout callout-lime"
                 data-testid="supplement-diff-card"
               >
                 <div className="row-between">
                   <strong>
                     Versioned Supplement #{s.supplementSeq} Attached ({s.addedFilename})
                   </strong>
-                  <span className="badge badge-teal">Original Packet v1 Intact</span>
+                  <span className="badge badge-green">Original Packet v1 Intact</span>
                 </div>
-                <div style={{ fontSize: 12.5, marginTop: 4 }}>{s.diffSummary}</div>
-                <div className="mono" style={{ fontSize: 11.5, marginTop: 4 }}>
+                <div style={{ fontSize: 13, marginTop: 4 }}>{s.diffSummary}</div>
+                <div className="meta-muted mono" style={{ marginTop: 4 }}>
                   Supplement Hash: {s.supplementHash} · Verified Original Packet Hash Unchanged:{" "}
                   {s.originalPacketHashUnchanged}
                 </div>
@@ -883,18 +767,112 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
             ))}
           </div>
         )}
+
+        {/* Unavailable Paperwork Review Path */}
+        {episode.hasUnavailablePaperworkReviewPath && (
+          <div className="card-subtle">
+            <div className="row-between">
+              <div>
+                <strong style={{ fontSize: 13.5 }}>
+                  Itemized invoice unavailable or paperwork ambiguous?
+                </strong>
+                <div className="meta-muted" style={{ marginTop: 2 }}>
+                  Open a separate manual review path where supported by the simulated insurer.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setShowReviewPath((v) => !v)}
+              >
+                {showReviewPath ? "Hide Review Path" : "Unavailable Paperwork Review Path"}
+              </button>
+            </div>
+
+            {showReviewPath && (
+              <div className="stack-sm" style={{ marginTop: 12 }}>
+                <div className="field">
+                  <label htmlFor="manual-review-reason">
+                    Explain why the itemized invoice cannot be obtained (min 12 chars)
+                  </label>
+                  <textarea
+                    id="manual-review-reason"
+                    rows={2}
+                    value={reviewReason}
+                    onChange={(e) => setReviewReason(e.target.value)}
+                    placeholder="Example: Clinic closed permanently after visit; only card slip and doctor note available."
+                  />
+                </div>
+                <div className="row">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger-outline"
+                    onClick={() => void handleSubmitManualReview()}
+                    disabled={busy}
+                  >
+                    Submit via Simulated Insurer Manual Review Path
+                  </button>
+                  <span className="meta-muted">Insurer reviewer decides acceptance.</span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Calm KPI Summary Strip */}
+        <div className="kpi-strip">
+          <div className="kpi-box">
+            <div className="eyebrow">Uploads in Case</div>
+            <div className="kpi-value tabular">{episode.documents.length} PDFs</div>
+            <div className="kpi-sub">
+              {episode.documents.filter((d) => !d.isSupplement).length} primary ·{" "}
+              {episode.supplements.length} supplement(s)
+            </div>
+          </div>
+          <div className="kpi-box">
+            <div className="eyebrow">Preserved Visit Dates</div>
+            <div className="kpi-value tabular">{episode.distinctVisitDates.length} dates</div>
+            <div className="kpi-sub mono" style={{ fontSize: 11.5 }}>
+              {episode.distinctVisitDates[0]} →{" "}
+              {episode.distinctVisitDates[episode.distinctVisitDates.length - 1]}
+            </div>
+          </div>
+          <div className="kpi-box">
+            <div className="eyebrow">Active Claimed Total</div>
+            <div className="kpi-value tabular">
+              {formatMoney(episode.totalActiveCop, "COP")}
+            </div>
+            <div className="kpi-sub tabular">
+              ≈ €{episode.totalActiveEurEstimate.toFixed(2)} (illustrative FX)
+            </div>
+          </div>
+          <div className="kpi-box">
+            <div className="eyebrow">Submission Readiness</div>
+            <div className="kpi-value">
+              {episode.originalPacket
+                ? "1 Immutable Packet"
+                : episode.blockers.length === 0
+                  ? "Ready to Submit"
+                  : `${episode.blockers.length} Blocker(s)`}
+            </div>
+            <div className="kpi-sub">
+              {episode.originalPacket
+                ? `Hash ${episode.originalPacket.packetHash.slice(0, 12)}`
+                : "0 mock packets sent"}
+            </div>
+          </div>
+        </div>
       </section>
 
-      {/* Expense-to-Supporting-Document Overview */}
+      {/* 2. Expenses by Visit Date */}
       <section className="card">
-        <div className="row-between" style={{ marginBottom: 10 }}>
+        <div className="row-between" style={{ marginBottom: 14 }}>
           <div>
             <h3 className="card-title">
               Expenses by Visit Date & Supporting Documents ({episode.expenses.length})
             </h3>
             <p className="section-sub">
-              Each visit date stays intact—no combining six invoices into one PDF or guessing a
-              single date.
+              Every visit date stays separate and linked to its exact PDF evidence.
             </p>
           </div>
           {!isOriginalLocked && (
@@ -921,104 +899,100 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
 
         <div className="table-scroll" role="region" aria-label="Expenses by visit date" tabIndex={0}>
           <table className="data-table">
-          <thead>
-            <tr>
-              <th>Visit Date</th>
-              <th>Provider</th>
-              <th>Supporting Documents</th>
-              <th>Amount</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {episode.expenses.map((exp) => {
-              const supDocs = exp.supportingDocumentIds
-                .map((id) => episode.documents.find((d) => d.documentId === id))
-                .filter((d): d is ClaimDocumentRecord => Boolean(d));
-              return (
-                <tr key={exp.expenseId}>
-                  <td className="mono">{exp.visitDate}</td>
-                  <td>
-                    <div style={{ fontWeight: 500 }}>{exp.provider}</div>
-                    {exp.lineItems.length > 0 && (
-                      <div style={{ fontSize: 12, color: "var(--ink-muted)", marginTop: 2 }}>
-                        {exp.lineItems.map((li) => li.description).join(" · ")}
-                      </div>
-                    )}
-                    {exp.status === "NEEDS_REVIEW" && exp.missingFields.length > 0 && (
-                      <div style={{ fontSize: 12, color: "var(--amber)", marginTop: 3 }}>
-                        Issues: {exp.missingFields.join(" · ")}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    <div className="row">
-                      {supDocs.map((d) => (
-                        <button
-                          key={d.documentId}
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => setSelectedDocId(d.documentId)}
-                        >
-                          {d.claimDisposition === "LINKED_SUPPORTING_DOC"
-                            ? "Supporting PDF"
-                            : d.role === "PAYMENT_SLIP_ONLY"
-                              ? "Card Slip"
-                              : d.role === "UNCERTAIN"
-                                ? "Unclassified PDF"
-                                : "Invoice PDF"}
-                          :{" "}
-                          <span className="mono">{d.filename.slice(0, 22)}…</span>
-                        </button>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="mono tabular">
-                    {exp.status === "NEEDS_REVIEW" ? (
-                      <>
-                        COP 0
-                        <div style={{ fontSize: 11.5, color: "var(--amber)" }}>
-                          Contributes no amount
+            <thead>
+              <tr>
+                <th>Visit Date</th>
+                <th>Provider</th>
+                <th>Supporting Documents</th>
+                <th>Amount</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {episode.expenses.map((exp) => {
+                const supDocs = exp.supportingDocumentIds
+                  .map((id) => episode.documents.find((d) => d.documentId === id))
+                  .filter((d): d is ClaimDocumentRecord => Boolean(d));
+                return (
+                  <tr key={exp.expenseId}>
+                    <td className="mono">{exp.visitDate}</td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{exp.provider}</div>
+                      {exp.lineItems.length > 0 && (
+                        <div className="meta-muted" style={{ marginTop: 2 }}>
+                          {exp.lineItems.map((li) => li.description).join(" · ")}
                         </div>
-                      </>
-                    ) : (
-                      <>
-                        {formatMoney(exp.amount, exp.currency)}
-                        <div style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>
-                          ≈ €{exp.eurEstimate.toFixed(2)}
+                      )}
+                      {exp.status === "NEEDS_REVIEW" && exp.missingFields.length > 0 && (
+                        <div style={{ fontSize: 12, color: "var(--amber)", marginTop: 3 }}>
+                          Issues: {exp.missingFields.join(" · ")}
                         </div>
-                      </>
-                    )}
-                  </td>
-                  <td>
-                    {exp.status === "COMPLETE" && (
-                      <span className="badge badge-green">Complete</span>
-                    )}
-                    {exp.status === "NEEDS_REVIEW" && (
-                      <span className="badge badge-amber">Needs review</span>
-                    )}
-                    {exp.status === "MISSING_ITEMIZED_INVOICE" && (
-                      <span className="badge badge-red">Missing itemized invoice</span>
-                    )}
-                    {exp.status === "DISMISSED_DUPLICATE" && (
-                      <span className="badge badge-neutral">Dismissed duplicate</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                      )}
+                    </td>
+                    <td>
+                      <div className="row">
+                        {supDocs.map((d) => (
+                          <button
+                            key={d.documentId}
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => setSelectedDocId(d.documentId)}
+                          >
+                            {d.claimDisposition === "LINKED_SUPPORTING_DOC"
+                              ? "Supporting PDF"
+                              : d.role === "PAYMENT_SLIP_ONLY"
+                                ? "Card Slip"
+                                : d.role === "UNCERTAIN"
+                                  ? "Unclassified PDF"
+                                  : "Invoice PDF"}
+                            : <span className="mono">{d.filename.slice(0, 20)}…</span>
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="mono tabular">
+                      {exp.status === "NEEDS_REVIEW" ? (
+                        <>
+                          COP 0
+                          <div style={{ fontSize: 11.5, color: "var(--amber)" }}>
+                            Contributes no amount
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          {formatMoney(exp.amount, exp.currency)}
+                          <div className="meta-muted">≈ €{exp.eurEstimate.toFixed(2)}</div>
+                        </>
+                      )}
+                    </td>
+                    <td>
+                      {exp.status === "COMPLETE" && (
+                        <span className="badge badge-green">Complete</span>
+                      )}
+                      {exp.status === "NEEDS_REVIEW" && (
+                        <span className="badge badge-amber">Needs review</span>
+                      )}
+                      {exp.status === "MISSING_ITEMIZED_INVOICE" && (
+                        <span className="badge badge-error">Missing itemized invoice</span>
+                      )}
+                      {exp.status === "DISMISSED_DUPLICATE" && (
+                        <span className="badge badge-neutral">Dismissed duplicate</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </section>
 
-      {/* Main Split: Document List + Side-by-Side PDF Viewer & Extraction Editor */}
+      {/* 3. Side-by-Side Source PDF & Editable Extraction Inspector */}
       <section className="split-episode">
-        {/* Left Sidebar: Uploaded Documents */}
         <div className="card stack-sm">
           <div className="row-between">
             <h3 className="card-title">Uploaded PDFs ({episode.documents.length})</h3>
-            <span className="eyebrow">Select to inspect</span>
+            <span className="eyebrow">Inspect</span>
           </div>
 
           {episode.documents.map((doc) => {
@@ -1043,19 +1017,17 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                 data-testid={`doc-btn-${doc.documentId}`}
               >
                 <div className="row-between" style={{ width: "100%" }}>
-                  <span className="mono" style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>
-                    {doc.visitDate ?? "No date"}
-                  </span>
+                  <span className="mono meta-muted">{doc.visitDate ?? "No date"}</span>
                   {doc.isSupplement ? (
-                    <span className="badge badge-teal">Supplement #{doc.supplementSeq}</span>
+                    <span className="badge badge-lime">Supplement #{doc.supplementSeq}</span>
                   ) : doc.claimDisposition === "EXCLUDED_NON_EXPENSE" ? (
                     <span className="badge badge-neutral">Excluded (kept)</span>
                   ) : doc.claimDisposition === "LINKED_SUPPORTING_DOC" ? (
-                    <span className="badge badge-blue">Supporting doc</span>
+                    <span className="badge badge-sky">Supporting doc</span>
                   ) : hasNeedsReview ? (
                     <span className="badge badge-amber">Needs review</span>
                   ) : doc.role === "PAYMENT_SLIP_ONLY" ? (
-                    <span className="badge badge-red">Slip only</span>
+                    <span className="badge badge-error">Slip only</span>
                   ) : doc.suspectedDuplicateOfId && doc.duplicateResolution === "PENDING" ? (
                     <span className="badge badge-amber">Suspected duplicate</span>
                   ) : isDismissed ? (
@@ -1064,12 +1036,12 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                     <span className="badge badge-green">Itemized PDF</span>
                   )}
                 </div>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{doc.provider}</div>
+                <div style={{ fontWeight: 600, fontSize: 13.5 }}>{doc.provider}</div>
                 <div className="row-between" style={{ width: "100%", fontSize: 12 }}>
-                  <span className="mono" style={{ color: "var(--ink-soft)" }}>
+                  <span className="mono meta-muted">
                     {doc.filename.length > 26 ? `${doc.filename.slice(0, 26)}…` : doc.filename}
                   </span>
-                  <span className="mono tabular" style={{ fontWeight: 500 }}>
+                  <span className="mono tabular" style={{ fontWeight: 600 }}>
                     {formatMoney(doc.amount, doc.currency)}
                   </span>
                 </div>
@@ -1078,7 +1050,6 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
           })}
         </div>
 
-        {/* Right Side: Source PDF beside Editable Extracted Fields */}
         {selectedDoc && (
           <div className="card stack-md">
             <div className="row-between">
@@ -1090,7 +1061,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
               </div>
               <div className="row">
                 {selectedDoc.editedByMember && (
-                  <span className="badge badge-blue">Edited by member</span>
+                  <span className="badge badge-sky">Edited by member</span>
                 )}
                 <a
                   href={`/api/documents/${encodeURIComponent(selectedDoc.documentId)}/pdf`}
@@ -1103,9 +1074,8 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
               </div>
             </div>
 
-            {/* Excluded or Linked Supporting Document status banners */}
             {selectedDoc.claimDisposition === "EXCLUDED_NON_EXPENSE" && (
-              <div className="callout callout-teal row-between" data-testid="excluded-doc-banner">
+              <div className="callout callout-lime row-between" data-testid="excluded-doc-banner">
                 <div>
                   <strong>Removed from Claimed Expenses (Original Upload Retained):</strong>{" "}
                   {selectedDoc.dispositionNote ??
@@ -1125,7 +1095,10 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
             )}
 
             {selectedDoc.claimDisposition === "LINKED_SUPPORTING_DOC" && (
-              <div className="callout callout-blue row-between" data-testid="linked-supporting-banner">
+              <div
+                className="callout callout-sky row-between"
+                data-testid="linked-supporting-banner"
+              >
                 <div>
                   <strong>Linked as Supporting Document:</strong>{" "}
                   {selectedDoc.dispositionNote ??
@@ -1144,22 +1117,22 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
               </div>
             )}
 
-            {/* Needs Review resolution banner (unclassified PDF or missing required invoice fields) */}
             {selectedDocBlocker && !isOriginalLocked && (
               <div className="callout callout-amber stack-sm" data-testid="needs-review-panel">
                 <div>
                   <strong>Needs Review — Cannot Count as a Completed Expense</strong>
-                  <div style={{ fontSize: 12.5, marginTop: 4 }}>
+                  <div style={{ fontSize: 13, marginTop: 4 }}>
                     This upload contributes <strong>COP 0</strong> and blocks normal submission
-                    until resolved. Specific issues:
+                    until resolved:
                   </div>
-                  {selectedDocBlocker.missingFields && selectedDocBlocker.missingFields.length > 0 && (
-                    <ul style={{ margin: "6px 0 0 18px", padding: 0, fontSize: 12.5 }}>
-                      {selectedDocBlocker.missingFields.map((mf, i) => (
-                        <li key={i}>{mf}</li>
-                      ))}
-                    </ul>
-                  )}
+                  {selectedDocBlocker.missingFields &&
+                    selectedDocBlocker.missingFields.length > 0 && (
+                      <ul style={{ margin: "6px 0 0 18px", padding: 0, fontSize: 12.5 }}>
+                        {selectedDocBlocker.missingFields.map((mf, i) => (
+                          <li key={i}>{mf}</li>
+                        ))}
+                      </ul>
+                    )}
                 </div>
 
                 <div className="row">
@@ -1200,8 +1173,8 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                       value={effectiveLinkTarget}
                       onChange={(e) => setLinkTargetExpenseId(e.target.value)}
                       style={{
-                        padding: "6px 8px",
-                        borderRadius: 6,
+                        padding: "7px 10px",
+                        borderRadius: 10,
                         border: "1px solid var(--border-strong)",
                         background: "#ffffff",
                         maxWidth: "100%"
@@ -1227,11 +1200,10 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
               </div>
             )}
 
-            {/* Duplicate resolution banner right on suspected re-scan */}
             {selectedDoc.suspectedDuplicateOfId && (
               <div
                 className={`callout ${
-                  selectedDoc.duplicateResolution === "PENDING" ? "callout-amber" : "callout-teal"
+                  selectedDoc.duplicateResolution === "PENDING" ? "callout-amber" : "callout-lime"
                 } stack-sm`}
                 data-testid="duplicate-resolution-panel"
               >
@@ -1243,13 +1215,13 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                         ? "Resolved: Dismissed as Re-Scan Duplicate"
                         : "Resolved: Kept as Separate Expense"}
                   </strong>
-                  <div style={{ fontSize: 12.5, marginTop: 3 }}>{selectedDoc.duplicateReason}</div>
+                  <div style={{ fontSize: 13, marginTop: 3 }}>{selectedDoc.duplicateReason}</div>
                 </div>
                 {!isOriginalLocked && (
                   <div className="row">
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
+                      className="btn btn-dark btn-sm"
                       onClick={() =>
                         void handleResolveDuplicate(selectedDoc, "DISMISSED_DUPLICATE")
                       }
@@ -1271,12 +1243,11 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
               </div>
             )}
 
-            {/* Payment slip missing itemized invoice prompt */}
             {selectedDoc.role === "PAYMENT_SLIP_ONLY" &&
               episode.blockers.some((b) => b.documentId === selectedDoc.documentId) && (
-                <div className="callout callout-red row-between">
+                <div className="callout callout-error row-between">
                   <div>
-                    <strong>Missing Itemized Invoice:</strong> This card slip proves payment but
+                    <strong>Missing Itemized Invoice:</strong> This card slip confirms payment but
                     lacks itemized services and diagnosis.
                   </div>
                   <div className="row">
@@ -1289,7 +1260,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                     </button>
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
+                      className="btn btn-dark btn-sm"
                       onClick={() => void handleAttachItemizedFixture()}
                       disabled={busy}
                       data-testid="attach-itemized-btn"
@@ -1301,23 +1272,22 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
               )}
 
             <div className="split-inspector">
-              {/* Source PDF pane */}
               <div className="pdf-container">
                 <div className="pdf-toolbar">
-                  <span className="mono" style={{ fontSize: 11.5 }}>
-                    SHA-256: {selectedDoc.sha256.slice(0, 14)}
+                  <span className="meta-muted mono">
+                    ID {selectedDoc.documentId} · {selectedDoc.sha256.slice(0, 10)}
                   </span>
                   <div className="row">
                     <button
                       type="button"
-                      className={`btn btn-sm ${viewerMode === "pdf" ? "btn-primary" : ""}`}
+                      className={`btn btn-sm ${viewerMode === "pdf" ? "btn-dark" : ""}`}
                       onClick={() => setViewerMode("pdf")}
                     >
                       Embedded PDF
                     </button>
                     <button
                       type="button"
-                      className={`btn btn-sm ${viewerMode === "text" ? "btn-primary" : ""}`}
+                      className={`btn btn-sm ${viewerMode === "text" ? "btn-dark" : ""}`}
                       onClick={() => setViewerMode("text")}
                     >
                       Extracted Text
@@ -1338,9 +1308,8 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                 )}
               </div>
 
-              {/* Editable Extracted Fields pane */}
               <div className="stack-sm">
-                <div className="eyebrow">Extracted Fields (Member Editable Before Submit)</div>
+                <div className="eyebrow">Extracted Fields (Member Editable)</div>
 
                 <div className="field">
                   <label htmlFor="doc-provider">Provider</label>
@@ -1433,7 +1402,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                     )}
                   </div>
                   {editLines.length === 0 ? (
-                    <div style={{ fontSize: 12.5, color: "var(--red)" }}>
+                    <div style={{ fontSize: 12.5, color: "var(--error)" }}>
                       No itemized service lines detected in this PDF.
                     </div>
                   ) : (
@@ -1469,7 +1438,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                   <div className="row" style={{ marginTop: 4 }}>
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
+                      className="btn btn-dark btn-sm"
                       onClick={() => void handleSaveCorrections(false)}
                       disabled={busy}
                       data-testid="save-extraction-btn"
@@ -1487,8 +1456,8 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                         Verify & Save as Itemized Invoice
                       </button>
                     )}
-                    <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>
-                      Extracted original: {selectedDoc.extractedProvider} ·{" "}
+                    <span className="meta-muted">
+                      Original: {selectedDoc.extractedProvider} ·{" "}
                       {formatMoney(selectedDoc.extractedAmount, selectedDoc.extractedCurrency)}
                     </span>
                   </div>
@@ -1499,14 +1468,13 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
         )}
       </section>
 
-      {/* Draft Save & Resume Card (Member Action) */}
+      {/* 4. Draft Save & Resume */}
       <section className="card">
         <div className="row-between">
           <div>
             <h3 className="card-title">Member Draft Notes · Save & Resume</h3>
-            <p className="section-sub">
-              Last saved to SQLite WAL:{" "}
-              <span className="mono">{episode.draftSavedAt ?? "Not saved yet"}</span>
+            <p className="meta-muted" style={{ margin: "3px 0 0 0" }}>
+              Last saved: <span className="mono">{episode.draftSavedAt ?? "Not saved yet"}</span>
             </p>
           </div>
           <button
@@ -1519,7 +1487,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
             Save Draft
           </button>
         </div>
-        <div className="field" style={{ marginTop: 10 }}>
+        <div className="field" style={{ marginTop: 12 }}>
           <label htmlFor="episode-member-note">Context note for your episode draft</label>
           <textarea
             id="episode-member-note"
@@ -1530,36 +1498,36 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
         </div>
       </section>
 
-      {/* Clearly Separated Simulated Partner Console */}
-      <section className="partner-console" data-testid="claims-partner-console">
-        <div className="partner-console-header">
-          <div className="row">
-            <span className="partner-tag">Simulated Partner Console · Demo Only</span>
-            <strong style={{ fontSize: 13.5 }}>Mock Insurer Follow-Up Simulator</strong>
+      {/* 5. Clearly Separated Simulated Partner Zone */}
+      <div className="partner-zone">
+        <section className="partner-console" data-testid="claims-partner-console">
+          <div className="partner-console-header">
+            <div className="row">
+              <span className="partner-tag">Simulated Partner Console · Demo Only</span>
+              <strong style={{ fontSize: 14 }}>Mock Insurer Follow-Up Simulator</strong>
+            </div>
+            <span className="meta-muted">Separate from member actions</span>
           </div>
-          <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-            Separate from member actions · Triggers a simulated insurer document request
-          </span>
-        </div>
-        <div className="row">
-          <button
-            type="button"
-            className="btn btn-partner btn-sm"
-            onClick={() => void handleSimulateInsurerLabRequest()}
-            disabled={busy || !episode.originalPacket || episode.infoRequests.length > 0}
-            data-testid="simulate-lab-request-btn"
-          >
-            Mock Insurer: Request Pre-Op Lab Results (REQ-LAB-01)
-          </button>
-          <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-            {!episode.originalPacket
-              ? "Available after Packet v1 is submitted."
-              : episode.infoRequests.length > 0
-                ? "REQ-LAB-01 already sent by mock insurer."
-                : "Requests 1 supporting lab report without asking the member to resubmit Packet v1."}
-          </span>
-        </div>
-      </section>
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn-partner btn-sm"
+              onClick={() => void handleSimulateInsurerLabRequest()}
+              disabled={busy || !episode.originalPacket || episode.infoRequests.length > 0}
+              data-testid="simulate-lab-request-btn"
+            >
+              Mock Insurer: Request Pre-Op Lab Results (REQ-LAB-01)
+            </button>
+            <span className="meta-muted">
+              {!episode.originalPacket
+                ? "Available after Packet v1 is submitted."
+                : episode.infoRequests.length > 0
+                  ? "REQ-LAB-01 already sent by mock insurer."
+                  : "Requests 1 supporting lab PDF without asking to resubmit Packet v1."}
+            </span>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

@@ -72,13 +72,13 @@ export function App() {
                 <h1 className="brand-title">Genki Member Workbench</h1>
                 <p className="brand-sub">
                   Independent Genki-inspired local prototype · Shared Member Journey: Sofia Morales
-                  (Bogotá) · SQLite WAL
+                  (Bogotá)
                 </p>
               </div>
             </div>
 
             <div className="topbar-actions">
-              <span className="badge badge-teal">Strictly Local · Synthetic Fixtures Only</span>
+              <span className="badge badge-lime">Local Synthetic Prototype</span>
               <button
                 type="button"
                 className="btn btn-sm"
@@ -92,11 +92,11 @@ export function App() {
 
           <div className="prototype-banner">
             <span>
-              <strong>Scope boundary:</strong> This independent prototype organizes member evidence
-              and displays recorded partner updates. Coverage, reimbursement, and payment decisions
-              belong to the relevant insurer or assistance partner.
+              <strong>Independent prototype:</strong> Organizes member evidence and displays
+              recorded partner updates. Coverage, reimbursement, and payment decisions belong to
+              the relevant insurer or assistance partner.
             </span>
-            <span className="mono">Zero live APIs · Zero real patient data</span>
+            <span className="meta-muted mono">SQLite WAL · Zero live APIs</span>
           </div>
 
           <nav className="tabs-row" aria-label="Workbench screens">
@@ -138,8 +138,8 @@ export function App() {
                       : handoff.combinedTone === "warning"
                         ? "badge-amber"
                         : handoff.combinedTone === "danger"
-                          ? "badge-red"
-                          : "badge-blue"
+                          ? "badge-error"
+                          : "badge-sky"
                   }`}
                 >
                   {handoff.combinedStatusLabel}
@@ -152,7 +152,7 @@ export function App() {
 
       <main className="main-content">
         {globalBanner && (
-          <div className="callout callout-teal row-between" role="status">
+          <div className="callout callout-lime row-between" role="status">
             <span>{globalBanner}</span>
             <button
               type="button"
@@ -165,7 +165,7 @@ export function App() {
         )}
 
         {loading || !episode || !timeline || !handoff ? (
-          <div className="card">Loading local SQLite workspace...</div>
+          <div className="card">Loading local workspace...</div>
         ) : (
           <>
             {activeTab === "claims" && (
