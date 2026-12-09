@@ -2017,7 +2017,18 @@ export class GenkiWorkbenchStore {
     isSimulatedPartner?: boolean;
   }): { state: HandoffProjectedState; appendedSeq: number } {
     return this.withTx(() => {
-      const receiptTime = nowIso();
+      // Deterministic simulated receipt clock: always after the event's own timestamp
+      // and strictly monotonic with delivery order in the append-only log.
+      const eventMs = Date.parse(input.eventTime);
+      const lastRow = this.db
+        .prepare("SELECT receipt_time FROM handoff_events ORDER BY seq DESC LIMIT 1")
+        .get() as { receipt_time?: string } | undefined;
+      const lastReceiptMs = lastRow?.receipt_time ? Date.parse(lastRow.receipt_time) : Number.NaN;
+      const baseEventReceiptMs = Number.isFinite(eventMs) ? eventMs + 12_000 : Date.now();
+      const receiptMs = Number.isFinite(lastReceiptMs)
+        ? Math.max(baseEventReceiptMs, lastReceiptMs + 15_000)
+        : baseEventReceiptMs;
+      const receiptTime = new Date(receiptMs).toISOString().replace(/\.\d{3}Z$/, "Z");
       const res = this.db
         .prepare(
           `INSERT INTO handoff_events (

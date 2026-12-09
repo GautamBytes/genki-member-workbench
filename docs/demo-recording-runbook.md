@@ -84,7 +84,7 @@ Or click **`Reset Demo`** in the top-right bar, then click the **`Claims Episode
 3. **Click `Open Linked PDF: 01_clinica_del_country_er_2026-10-18.pdf`** in the visits table row (or **`Open Original PDF (01_clinica_del_country_er_2026-10-18.pdf)`** in the lookup header), briefly flash the original local PDF tab, then return:
    - **Expected state:** Opens the actual local synthetic ER invoice PDF (`/api/documents/doc_seed_01/pdf`).
 4. **Scroll up to the member switcher and click `Elena Rossi (Traveler → Native)`:**
-   - **Expected state:** Shows burgundy-red **`Coverage Gap Flagged (4 days: 2026-12-16 to 2026-12-19):`** above `Recorded Contract Periods (2)`: confirmed **Genki Traveler · Standard** (`2026-06-15 → 2026-12-15`, `Ends on 2026-12-15 without automatic renewal.`) and amber **Genki Native · Basic** (`2026-12-20 → Ongoing`) held inactive in **`Pending confirmation · Inactive`** until the simulated insurer confirms in the bottom `Simulated Partner Console · Demo Only` zone.
+   - **Expected state:** Shows burgundy-red **`Coverage Gap Flagged (4 days: 2026-12-16 to 2026-12-19):`** above `Recorded Contract Periods (2)`: confirmed **Genki Traveler · Worldwide excl. USA** (`2026-06-15 → 2026-12-15`, `Ends on 2026-12-15 without automatic renewal.`) and amber **Genki Native · Basic · Worldwide excl. USA** (`2026-12-20 → 2027-12-19`) held inactive in **`Pending confirmation · Inactive`** until the simulated insurer confirms in the bottom `Simulated Partner Console · Demo Only` zone.
 
 ---
 

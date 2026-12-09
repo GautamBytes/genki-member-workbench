@@ -1107,4 +1107,53 @@ describe("Genki Member Workbench — End-to-End Acceptance & Invariant Suite", (
     expect(manual.data.packet.submissionType).toBe("MANUAL_REVIEW_PATH");
     expect(manual.data.episode.status).toBe("MANUAL_REVIEW_SUBMITTED");
   });
+
+  it("20. Regression (Handoff simulated receipt clock): deterministic receipts never precede eventTime and strictly preserve delivery order", async () => {
+    const presets = [
+      "mci_issue_gop",
+      "hospital_not_received",
+      "replay_duplicate_gop",
+      "deliver_older_under_review",
+      "hospital_confirm_receipt",
+      "hospital_accept_direct_billing",
+      "authoritative_reopen"
+    ];
+
+    let latestState: HandoffProjectedState | null = null;
+    for (const preset of presets) {
+      const res = await reqJson<{ state: HandoffProjectedState }>("/api/partner/handoff/simulate", {
+        method: "POST",
+        body: JSON.stringify({ preset })
+      });
+      expect(res.status).toBe(200);
+      latestState = res.data.state;
+    }
+
+    expect(latestState).not.toBeNull();
+    const events = latestState!.events;
+    expect(events).toHaveLength(9);
+
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      const evMs = Date.parse(ev.eventTime);
+      const rcMs = Date.parse(ev.receiptTime);
+      expect(Number.isFinite(evMs)).toBe(true);
+      expect(Number.isFinite(rcMs)).toBe(true);
+      // Receipt must never precede the event's own timestamp
+      expect(rcMs).toBeGreaterThanOrEqual(evMs);
+      // Delivery order must remain strictly monotonic in the append-only log
+      if (i > 0) {
+        expect(rcMs).toBeGreaterThan(Date.parse(events[i - 1].receiptTime));
+      }
+    }
+
+    // Exact deterministic simulated receipt times (independent of machine clock)
+    expect(events[2].receiptTime).toBe("2026-12-09T09:15:12Z"); // mci_issue_gop (09:15:00Z)
+    expect(events[3].receiptTime).toBe("2026-12-09T11:40:12Z"); // hospital_not_received (11:40:00Z)
+    expect(events[4].receiptTime).toBe("2026-12-09T11:40:27Z"); // replay_duplicate_gop (09:15:00Z delivered after 11:40:12Z)
+    expect(events[5].receiptTime).toBe("2026-12-09T11:40:42Z"); // deliver_older_under_review (08:10:00Z delivered after 11:40:27Z)
+    expect(events[6].receiptTime).toBe("2026-12-09T13:20:12Z"); // hospital_confirm_receipt (13:20:00Z)
+    expect(events[7].receiptTime).toBe("2026-12-09T14:05:12Z"); // hospital_accept_direct_billing (14:05:00Z)
+    expect(events[8].receiptTime).toBe("2026-12-09T15:10:12Z"); // authoritative_reopen (15:10:00Z)
+  });
 });
