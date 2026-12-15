@@ -1,9 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import type {
-  ClaimEpisodeSummary,
-  HandoffProjectedState,
-  PolicyTimelinePayload
-} from "../shared/types";
+import { useCallback, useEffect, useState, useRef } from "react";
+import type { ClaimEpisodeSummary, HandoffProjectedState, PolicyTimelinePayload } from "../shared/types";
 import { api } from "./api";
 import { ClaimsEpisodeView } from "./components/ClaimsEpisodeView";
 import { HospitalHandoffView } from "./components/HospitalHandoffView";
@@ -12,6 +8,8 @@ import { PolicyTimelineView } from "./components/PolicyTimelineView";
 type ActiveTab = "claims" | "policy" | "handoff";
 
 export function App() {
+  const sequence = useRef(0);
+  const [generation, setGeneration] = useState(0);
   const [activeTab, setActiveTab] = useState<ActiveTab>("claims");
   const [episode, setEpisode] = useState<ClaimEpisodeSummary | null>(null);
   const [timeline, setTimeline] = useState<PolicyTimelinePayload | null>(null);
@@ -23,22 +21,25 @@ export function App() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [ep, pol, ho] = await Promise.all([
-        api.getEpisode(),
-        api.getPolicyTimeline(),
-        api.getHandoff()
-      ]);
+      const [ep, pol, ho] = await Promise.all([api.getEpisode(), api.getPolicyTimeline(), api.getHandoff()]);
       setEpisode(ep);
       setTimeline(pol);
       setHandoff(ho);
+    } catch {
+      setGlobalBanner("Could not load the sample. Check the local server.");
     } finally {
       setLoading(false);
     }
   }, []);
 
   const refreshTimeline = useCallback(async () => {
-    const pol = await api.getPolicyTimeline();
-    setTimeline(pol);
+    const id = ++sequence.current;
+    try {
+      const pol = await api.getPolicyTimeline();
+      if (sequence.current === id) setTimeline(pol);
+    } catch {
+      setGlobalBanner("The timeline could not refresh. Reload to see the latest documents.");
+    }
   }, []);
 
   useEffect(() => {
@@ -53,7 +54,12 @@ export function App() {
       setEpisode(res.episode);
       setTimeline(res.policyTimeline);
       setHandoff(res.handoff);
-      setGlobalBanner("Demo reset cleanly to initial synthetic state in SQLite WAL.");
+      ++sequence.current;
+      setGeneration((n) => n + 1);
+      setActiveTab("claims");
+      window.scrollTo(0, 0);
+    } catch {
+      setGlobalBanner("Could not reset the demo. Please retry.");
     } finally {
       setResetting(false);
     }
@@ -61,104 +67,42 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="topbar-row">
-            <div className="brand">
-              <div className="brand-mark" aria-hidden="true">
-                gm
-              </div>
-              <div>
-                <h1 className="brand-title">Genki Member Workbench</h1>
-                <p className="brand-sub">
-                  Independent Genki-inspired local prototype · Shared Member Journey: Sofia Morales
-                  (Bogotá)
-                </p>
-              </div>
-            </div>
-
-            <div className="topbar-actions">
-              <span className="badge badge-lime">Local Synthetic Prototype</span>
+      <header className="gen-head no-print">
+        <div>
+          <h1>
+            genki<span>✳</span> <small>Member demo</small>
+          </h1>
+          <nav aria-label="Member workspace">
+            {(["claims", "policy", "handoff"] as const).map((key, i) => (
               <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => void handleResetDemo()}
-                disabled={resetting}
+                key={key}
+                data-testid={"tab-" + key}
+                aria-current={activeTab === key ? "page" : undefined}
+                onClick={() => {
+                  setActiveTab(key);
+                  window.scrollTo(0, 0);
+                }}
               >
-                {resetting ? "Resetting..." : "Reset Demo"}
+                {["Claims", "Policy timeline", "Hospital handoff"][i]}
               </button>
-            </div>
-          </div>
-
-          <div className="prototype-banner">
-            <span>
-              <strong>Independent prototype:</strong> Organizes member evidence and displays
-              recorded partner updates. Coverage, reimbursement, and payment decisions belong to
-              the relevant insurer or assistance partner.
-            </span>
-            <span className="meta-muted mono">SQLite WAL · Zero live APIs</span>
-          </div>
-
-          <nav className="tabs-row" aria-label="Workbench screens">
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === "claims" ? "active" : ""}`}
-              onClick={() => setActiveTab("claims")}
-            >
-              <span className="tab-index">1</span>
-              Claims Episode Builder
-              {episode && episode.blockers.length > 0 && !episode.originalPacket && (
-                <span className="badge badge-amber">{episode.blockers.length} to resolve</span>
-              )}
-              {episode?.originalPacket && <span className="badge badge-green">Submitted</span>}
-            </button>
-
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === "policy" ? "active" : ""}`}
-              onClick={() => setActiveTab("policy")}
-            >
-              <span className="tab-index">2</span>
-              Policy Transition Timeline
-              <span className="badge badge-neutral">3 members</span>
-            </button>
-
-            <button
-              type="button"
-              className={`tab-btn ${activeTab === "handoff" ? "active" : ""}`}
-              onClick={() => setActiveTab("handoff")}
-            >
-              <span className="tab-index">3</span>
-              Hospital Payment Handoff Tracker
-              {handoff && (
-                <span
-                  className={`badge ${
-                    handoff.combinedTone === "success"
-                      ? "badge-green"
-                      : handoff.combinedTone === "warning"
-                        ? "badge-amber"
-                        : handoff.combinedTone === "danger"
-                          ? "badge-error"
-                          : "badge-sky"
-                  }`}
-                >
-                  {handoff.combinedStatusLabel}
-                </span>
-              )}
-            </button>
+            ))}
           </nav>
+          <button
+            type="button"
+            className="btn btn-sm"
+            data-testid="reset"
+            disabled={loading || resetting}
+            onClick={() => void handleResetDemo()}
+          >
+            Reset demo
+          </button>
         </div>
       </header>
-
-      <main className="main-content">
+      <main className="main-content" key={generation}>
         {globalBanner && (
           <div className="callout callout-lime row-between" role="status">
             <span>{globalBanner}</span>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setGlobalBanner(null)}
-            >
+            <button type="button" className="btn btn-sm" onClick={() => setGlobalBanner(null)}>
               Dismiss
             </button>
           </div>
@@ -180,17 +124,20 @@ export function App() {
             {activeTab === "policy" && (
               <PolicyTimelineView
                 timeline={timeline}
-                onTimelineUpdated={setTimeline}
+                onTimelineUpdated={(next) => {
+                  ++sequence.current;
+                  setTimeline(next);
+                }}
               />
             )}
             {activeTab === "handoff" && (
-              <HospitalHandoffView
-                handoff={handoff}
-                onHandoffUpdated={setHandoff}
-              />
+              <HospitalHandoffView handoff={handoff} onHandoffUpdated={setHandoff} />
             )}
           </>
         )}
+        <small className="meta-muted no-print">
+          Independent prototype · Synthetic documents and partner events · No coverage or payment decisions
+        </small>
       </main>
     </div>
   );

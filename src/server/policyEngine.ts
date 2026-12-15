@@ -11,10 +11,11 @@ export const POLICY_LOOKUP_DISCLAIMER =
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function parseIsoDay(iso: string): number | null {
+export function parseIsoDay(iso: string): number | null {
   if (!ISO_DATE_RE.test(iso)) return null;
   const ms = Date.parse(`${iso}T00:00:00Z`);
-  return Number.isFinite(ms) ? Math.floor(ms / 86_400_000) : null;
+  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== iso) return null;
+  return Math.floor(ms / 86_400_000);
 }
 
 function addDaysIso(iso: string, deltaDays: number): string {

@@ -45,7 +45,7 @@ HOST=127.0.0.1 PORT=4210 GENKI_DB=/tmp/genki-member-workbench.sqlite3 node dist/
 
 Open `http://127.0.0.1:4210` in your browser. Click **Reset Demo** (or run `curl -s -X POST http://127.0.0.1:4210/api/reset`) at any time to restore the exact opening state.
 
-For a timed 75–90 second walkthrough script with exact clicks, expected states, and reset steps, see [docs/demo-recording-runbook.md](docs/demo-recording-runbook.md).
+For the local workflow checks and expected states, see [docs/demo-recording-runbook.md](docs/demo-recording-runbook.md).
 
 ---
 
@@ -53,7 +53,7 @@ For a timed 75–90 second walkthrough script with exact clicks, expected states
 
 ```bash
 npm run typecheck   # Client & server TypeScript strict checks
-npm test            # 19 end-to-end & regression tests + 10-case policy transition eval suite
+npm test            # 22 end-to-end & regression tests + 10-case policy transition eval suite
 npm run build       # Production Vite client + compiled Node server
 ```
 

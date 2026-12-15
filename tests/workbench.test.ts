@@ -358,6 +358,23 @@ describe("Genki Member Workbench — End-to-End Acceptance & Invariant Suite", (
     expect(lateAdd.data.visit.resolution.policyVersionId).toBe("native-2025-09");
   });
 
+  it("never maps a calendar overflow onto a real policy period", async () => {
+    const result = await reqJson<{visit:{resolution:{status:string;policyVersionId:string|null}}}>(
+      "/api/policy/visits", {
+        method: "POST",
+        body: JSON.stringify({ memberId:"mem_sofia",title:"Date check",provider:"Sample clinic",visitDate:"2026-11-31",uploadedAt:"2026-12-01" })
+      });
+    expect(result.data.visit.resolution.status).toBe("NEEDS_REVIEW");
+    expect(result.data.visit.resolution.policyVersionId).toBeNull();
+  });
+
+  it("rejects attaching Sofia’s claim document to another member", async () => {
+    const res = await reqJson<{code:string}>("/api/policy/visits", {
+      method: "POST", body: JSON.stringify({memberId:"mem_elena",linkedDocumentId:"doc_seed_01"})
+    });
+    expect(res.status).toBe(409);
+  });
+
   it("8. Policy Transition Timeline: missing, ambiguous, and conflicting visit dates resolve to Needs review", async () => {
     const missing = await reqJson<{ visit: { resolution: { status: string; policyVersionId: string | null } } }>(
       "/api/policy/visits",

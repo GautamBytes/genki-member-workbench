@@ -1,3 +1,4 @@
+import "./claims.css";
 import { useEffect, useRef, useState } from "react";
 import type {
   ClaimDocumentRecord,
@@ -29,9 +30,7 @@ async function fileToBase64(file: File): Promise<string> {
 }
 
 export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
-  const [selectedDocId, setSelectedDocId] = useState<string>(
-    episode.documents[0]?.documentId ?? ""
-  );
+  const [selectedDocId, setSelectedDocId] = useState<string>(episode.documents[0]?.documentId ?? "");
   const [viewerMode, setViewerMode] = useState<"pdf" | "text">("pdf");
   const [memberNote, setMemberNote] = useState(episode.memberNote);
   const [feedback, setFeedback] = useState<{
@@ -42,12 +41,26 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
   const [copiedSlip, setCopiedSlip] = useState(false);
   const [showReviewPath, setShowReviewPath] = useState(false);
   const [reviewReason, setReviewReason] = useState("");
-  const [showSlipPanel, setShowSlipPanel] = useState(false);
+  const [slipId, setSlipId] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const inspector = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (slipId) {
+      setCopiedSlip(false);
+      setCopyFailed(false);
+      dialog.current?.showModal();
+    }
+  }, [slipId]);
+
+  const inspect = (id: string) => {
+    setSelectedDocId(id);
+    inspector.current?.scrollIntoView({ block: "start" });
+    inspector.current?.focus({ preventScroll: true });
+  };
 
   const selectedDoc: ClaimDocumentRecord | null =
-    episode.documents.find((d) => d.documentId === selectedDocId) ??
-    episode.documents[0] ??
-    null;
+    episode.documents.find((d) => d.documentId === selectedDocId) ?? episode.documents[0] ?? null;
 
   const [editProvider, setEditProvider] = useState("");
   const [editVisitDate, setEditVisitDate] = useState("");
@@ -93,11 +106,11 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
     "";
 
   const selectedDocBlocker = selectedDoc
-    ? episode.blockers.find(
+    ? (episode.blockers.find(
         (b) =>
           b.documentId === selectedDoc.documentId &&
           (b.code === "NEEDS_REVIEW_DOCUMENT" || b.code === "INCOMPLETE_EXPENSE_FIELDS")
-      ) ?? null
+      ) ?? null)
     : null;
 
   async function handleSaveCorrections(verifyAsInvoice = false) {
@@ -238,7 +251,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
     try {
       const note =
         resolution === "DISMISSED_DUPLICATE"
-          ? "Confirmed mobile re-scan duplicate of existing MRI invoice."
+          ? "Member confirmed a second scan of the same invoice."
           : "Member confirmed separate billable visit.";
       const updated = await api.resolveDuplicate(doc.documentId, resolution, note);
       onEpisodeUpdated(updated);
@@ -246,7 +259,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
         tone: "green",
         text:
           resolution === "DISMISSED_DUPLICATE"
-            ? `Dismissed ${doc.filename} as a re-scan duplicate and removed it from active claim totals.`
+            ? "Duplicate excluded. Both scans are still on file."
             : `Marked ${doc.filename} as a separate expense.`
       });
     } catch (err) {
@@ -288,7 +301,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       });
       onEpisodeUpdated(res.episode);
       setSelectedDocId(res.documentId);
-      setShowSlipPanel(false);
+      setSlipId(null);
       setFeedback({
         tone: res.uploadOutcome === "ADDED" ? "green" : "lime",
         text: res.message
@@ -339,12 +352,12 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       if (res.idempotentReplay) {
         setFeedback({
           tone: "lime",
-          text: `Idempotent check: Packet ${res.packet.packetId} (hash ${res.packet.packetHash}) was already submitted. Zero duplicate packets created.`
+          text: "Already submitted. The original packet was reused."
         });
       } else {
         setFeedback({
           tone: "green",
-          text: `Submitted immutable Packet v1 (${res.packet.packetId}, SHA-256 ${res.packet.packetHash}) to the mock insurer. Repeated clicks will not create a second packet.`
+          text: "Packet v1 saved with the simulated insurer."
         });
       }
     } catch (err) {
@@ -390,7 +403,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
       onEpisodeUpdated(updated);
       setFeedback({
         tone: "amber",
-        text: "Simulated partner event: Mock insurer opened REQ-LAB-01 requesting pre-op lab results. Attach only that file as a versioned supplement."
+        text: "The simulated insurer requested one additional document."
       });
     } catch (err) {
       setFeedback({
@@ -419,7 +432,10 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
             : res.supplementOutcome === "NEEDS_REVIEW"
               ? "amber"
               : "lime",
-        text: res.message
+        text:
+          res.supplementOutcome === "FULFILLED_ADDED"
+            ? "Results attached. The original packet is unchanged."
+            : res.message
       });
     } catch (err) {
       setFeedback({
@@ -468,404 +484,460 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      // Fallback for non-secure contexts
+      setCopyFailed(true);
+      return;
     }
+    setCopyFailed(false);
     setCopiedSlip(true);
     setTimeout(() => setCopiedSlip(false), 2000);
   }
 
-  const firstSlip = episode.clinicRequestSlips[0] ?? null;
+  const firstSlip = episode.clinicRequestSlips.find((s) => s.expenseId === slipId);
+  const remaining = episode.blockers.length;
+  const ordered = episode.documents
+    .filter((d) => !d.isSupplement)
+    .sort((a, b) => (a.visitDate ?? "z").localeCompare(b.visitDate ?? "z"));
 
   return (
-    <div className="stack-md">
-      {/* 1. Hero + Next Action & Blockers FIRST */}
-      <section className="card stack-md">
-        <div className="row-between">
-          <div>
-            <div className="eyebrow">Compensation · Treatment Episode</div>
-            <h2 className="section-title" style={{ marginTop: 4 }}>
-              {episode.title}
-            </h2>
-            <p className="section-sub">
-              {episode.memberName} · {episode.city}, {episode.country} ·{" "}
-              <span className="tabular">{episode.distinctVisitDates.length} visit dates</span>{" "}
-              preserved in one case
-            </p>
-          </div>
-          <div className="row">
-            <span
-              className={`badge ${
-                episode.status === "DRAFT" || episode.status === "INFO_REQUESTED"
-                  ? "badge-amber"
-                  : "badge-green"
-              }`}
-            >
-              Status: {episode.status.replace(/_/g, " ")}
-            </span>
-            {!episode.originalPacket ? (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void handleSubmitNormal()}
-                disabled={busy}
-                data-testid="submit-episode-btn"
-              >
-                Submit Episode Packet to Mock Insurer
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => void handleSubmitNormal()}
-                disabled={busy}
-                data-testid="repeat-submit-btn"
-              >
-                Test Repeat Submit Click (Must Not Duplicate)
-              </button>
-            )}
-          </div>
+    <div className="gc stack-md">
+      <div className="row-between gc-head">
+        <div>
+          <h2>Claim documents</h2>
+          <p>
+            {episode.memberName} · {episode.city}, {episode.country} · {episode.distinctVisitDates.length}{" "}
+            visit dates
+          </p>
         </div>
-
-        {feedback && (
-          <div
-            className={`callout callout-${feedback.tone} row-between`}
-            role="status"
-            data-testid="claims-feedback"
+        <div className="row">
+          <span className={"badge " + (isOriginalLocked || !remaining ? "badge-green" : "badge-amber")}>
+            {isOriginalLocked
+              ? episode.status.replace(/_/g, " ").toLowerCase()
+              : remaining
+                ? remaining + " to resolve"
+                : "Ready to submit"}
+          </span>
+          <button
+            type="button"
+            className={isOriginalLocked ? "btn" : "btn btn-primary"}
+            disabled={busy}
+            onClick={() => void handleSubmitNormal()}
+            data-testid={isOriginalLocked ? "repeat-submit-btn" : "submit-episode-btn"}
           >
-            <span>{feedback.text}</span>
-            <button type="button" className="btn btn-sm" onClick={() => setFeedback(null)}>
-              Dismiss
-            </button>
-          </div>
-        )}
+            {isOriginalLocked ? "Test repeat submission" : "Submit sample claim"}
+          </button>
+        </div>
+      </div>
+      {feedback && (
+        <div
+          className={`callout callout-${feedback.tone} row-between`}
+          role="status"
+          data-testid="claims-feedback"
+        >
+          <span>{feedback.text}</span>
+          <button type="button" className="btn btn-sm" onClick={() => setFeedback(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
-        {/* Active Blockers Right Up Front */}
-        {episode.blockers.length > 0 && !episode.originalPacket && (
-          <div className="stack-sm">
-            <div className="row-between">
-              <div className="eyebrow">
-                Next Steps Before Submission ({episode.blockers.length} blocker
-                {episode.blockers.length === 1 ? "" : "s"})
-              </div>
-              {firstSlip && (
+      <div className="gc-grid">
+        <section className="gc-list card">
+          <div className="row-between">
+            <h3>{ordered.length} PDFs · One claim</h3>
+            <span className="meta-muted">By visit date</span>
+          </div>
+          <div className="gc-files">
+            {ordered.map((d) => {
+              const block = episode.blockers.find((b) => b.documentId === d.documentId);
+              const excluded =
+                d.duplicateResolution === "DISMISSED_DUPLICATE" ||
+                d.claimDisposition === "EXCLUDED_NON_EXPENSE";
+              const supporting =
+                d.claimDisposition === "LINKED_SUPPORTING_DOC" || (d.role === "PAYMENT_SLIP_ONLY" && !block);
+              const status = excluded
+                ? "Excluded"
+                : supporting
+                  ? "Supporting"
+                  : block?.code === "UNRESOLVED_DUPLICATE"
+                    ? "Duplicate?"
+                    : block
+                      ? "Review"
+                      : "Invoice";
+              return (
                 <button
                   type="button"
-                  className="btn btn-sm btn-dark"
-                  onClick={() => setShowSlipPanel((v) => !v)}
+                  key={d.documentId}
+                  className="gc-file"
+                  onClick={() => inspect(d.documentId)}
+                  title={d.filename}
                 >
-                  {showSlipPanel ? "Hide Clinic Request Slip" : "Clinic Request Slip (EN/ES)"}
+                  <span>
+                    {d.visitDate
+                      ? new Date(d.visitDate + "T00:00:00Z").toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          timeZone: "UTC"
+                        })
+                      : "No date"}
+                  </span>
+                  <b>{d.provider.split(",")[0]}</b>
+                  <small
+                    className={
+                      "badge " +
+                      (excluded || supporting ? "badge-neutral" : block ? "badge-amber" : "badge-green")
+                    }
+                  >
+                    {status}
+                  </small>
+                  <span className={excluded ? "gc-cross" : ""}>
+                    {supporting ? "—" : formatMoney(d.amount, d.currency)}
+                  </span>
                 </button>
-              )}
+              );
+            })}
+          </div>
+          <div className="gc-total row-between">
+            <div>
+              <strong>{isOriginalLocked ? "Submitted total" : "Claimed total"}</strong>
+              <small> ≈ €{episode.totalActiveEurEstimate.toFixed(2)} · Illustrative rate</small>
             </div>
-
-            {episode.blockers.map((b) => {
-              const docObj = episode.documents.find((d) => d.documentId === b.documentId) ?? null;
+            <b key={episode.totalActiveCop}>{formatMoney(episode.totalActiveCop, "COP")}</b>
+          </div>
+        </section>
+        <section className="gc-actions" aria-label="Claim actions">
+          {!isOriginalLocked &&
+            episode.blockers.map((b) => {
+              const doc = episode.documents.find((d) => d.documentId === b.documentId);
+              if (!doc) return null;
+              const duplicate = b.code === "UNRESOLVED_DUPLICATE";
+              const needInvoice = b.code === "MISSING_ITEMIZED_INVOICE";
+              const slip = episode.clinicRequestSlips.find((s) => s.expenseId === b.expenseId);
               return (
-                <div
-                  key={`${b.code}_${b.documentId}`}
-                  className={`callout ${
-                    b.code === "MISSING_ITEMIZED_INVOICE" ? "callout-error" : "callout-amber"
-                  } row-between`}
-                >
-                  <div>
-                    <strong>
-                      {b.code === "MISSING_ITEMIZED_INVOICE"
-                        ? "Missing Itemized Invoice (Blocks Normal Submit):"
-                        : b.code === "UNRESOLVED_DUPLICATE"
-                          ? "Suspected Duplicate Needs Confirmation:"
-                          : "Needs Review (Blocks Normal Submit):"}
-                    </strong>{" "}
-                    {b.message}
-                  </div>
+                <div className={needInvoice ? "card-sky" : "card"} key={b.documentId + b.code}>
+                  <h3>
+                    {duplicate
+                      ? "Is this a second scan?"
+                      : needInvoice
+                        ? "Ask for an itemized invoice"
+                        : "Check this upload"}
+                  </h3>
+                  <p>
+                    {duplicate ? (
+                      <>
+                        This {formatMoney(doc.amount, doc.currency)} upload may repeat a bill already on file.
+                        {doc.invoiceNumber && (
+                          <>
+                            {" "}
+                            Check invoice <b>{doc.invoiceNumber}</b>.
+                          </>
+                        )}
+                      </>
+                    ) : needInvoice ? (
+                      <>{doc.provider} supplied a card slip. The service breakdown is missing.</>
+                    ) : (
+                      b.message
+                    )}
+                  </p>
                   <div className="row">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => setSelectedDocId(b.documentId)}
-                    >
-                      Inspect Document
-                    </button>
-                    {(b.code === "NEEDS_REVIEW_DOCUMENT" ||
-                      b.code === "INCOMPLETE_EXPENSE_FIELDS") &&
-                      docObj && (
+                    {duplicate && (
+                      <>
                         <button
                           type="button"
-                          className="btn btn-sm btn-danger-outline"
-                          onClick={() => void handleRemoveFromClaimed(docObj)}
+                          className="btn btn-dark"
                           disabled={busy}
-                          data-testid={`blocker-remove-${b.documentId}`}
+                          data-testid="dismiss-duplicate-btn"
+                          onClick={() => void handleResolveDuplicate(doc, "DISMISSED_DUPLICATE")}
                         >
-                          Remove from Claimed Expenses
+                          Dismiss duplicate
                         </button>
-                      )}
-                    {b.code === "MISSING_ITEMIZED_INVOICE" && (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={busy}
+                          onClick={() => void handleResolveDuplicate(doc, "KEPT_SEPARATE")}
+                        >
+                          Keep both
+                        </button>
+                      </>
+                    )}
+                    {slip && (
                       <button
                         type="button"
-                        className="btn btn-sm btn-dark"
-                        onClick={() => void handleAttachItemizedFixture()}
-                        disabled={busy}
+                        className="btn btn-dark"
+                        data-testid="clinic-slip-btn"
+                        onClick={() => setSlipId(slip.expenseId)}
                       >
-                        Attach Itemized Invoice PDF
+                        Clinic request · EN / ES
                       </button>
                     )}
+                    {needInvoice && doc.filename.startsWith("05_ortopedia_andina") && (
+                      <button
+                        className="btn"
+                        disabled={busy}
+                        data-testid="attach-itemized-btn"
+                        onClick={() => void handleAttachItemizedFixture()}
+                      >
+                        Attach sample invoice
+                      </button>
+                    )}
+                    {!needInvoice && !duplicate && (
+                      <button
+                        className="btn btn-danger-outline"
+                        disabled={busy}
+                        data-testid={"blocker-remove-" + doc.documentId}
+                        onClick={() => void handleRemoveFromClaimed(doc)}
+                      >
+                        Exclude from claim
+                      </button>
+                    )}
+                    <button className="gc-link" onClick={() => inspect(doc.documentId)}>
+                      Inspect PDF
+                    </button>
                   </div>
                 </div>
               );
             })}
-          </div>
-        )}
-
-        {/* Bilingual EN/ES Clinic Request Slip (Pale Sky Surface for Calm Readability) */}
-        {showSlipPanel && firstSlip && (
-          <div className="card-sky stack-sm" data-testid="clinic-request-slip">
-            <div className="row-between">
-              <div>
-                <div className="eyebrow">Ready to Copy or Print Locally</div>
-                <h3 className="card-title" style={{ marginTop: 2 }}>
-                  Bilingual Clinic Request Slip — {firstSlip.provider} ({firstSlip.visitDate})
-                </h3>
-              </div>
-              <div className="row no-print">
-                <button
-                  type="button"
-                  className="btn btn-sm btn-dark"
-                  onClick={() =>
-                    void handleCopyClinicSlip(
-                      `${firstSlip.englishText}\n\n---\n\n${firstSlip.spanishText}`
-                    )
-                  }
-                >
-                  {copiedSlip ? "Copied EN + ES Slip" : "Copy EN + ES Slip"}
-                </button>
-                <button type="button" className="btn btn-sm" onClick={() => window.print()}>
-                  Print Slip
-                </button>
-              </div>
+          {!isOriginalLocked && !remaining && (
+            <div className="card-lime">
+              <h3>Ready for review</h3>
+              <p>
+                {completeExpenses.length} expenses across {episode.distinctVisitDates.length} dates. Only the
+                simulated insurer receives this packet.
+              </p>
             </div>
-            <div className="grid-2">
-              <div>
-                <div className="eyebrow" style={{ marginBottom: 4 }}>
-                  English
-                </div>
-                <div className="slip-box">{firstSlip.englishText}</div>
-              </div>
-              <div>
-                <div className="eyebrow" style={{ marginBottom: 4 }}>
-                  Español (Para facturación en Bogotá)
-                </div>
-                <div className="slip-box">{firstSlip.spanishText}</div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Immutable Packet & Versioned Supplements Evidence */}
-        {episode.originalPacket && (
-          <div className="stack-sm">
-            <div className="callout callout-green" data-testid="immutable-packet-card">
-              <div className="row-between">
-                <div>
-                  <strong>
-                    Original Packet v{episode.originalPacket.version} (Immutable ·{" "}
-                    {episode.originalPacket.submissionType === "STANDARD_IMMUTABLE"
-                      ? "Standard Submission"
-                      : "Manual Review Path"}
-                    )
-                  </strong>
-                  <div style={{ fontSize: 13.5, marginTop: 3 }}>
-                    <span className="tabular">
-                      {episode.originalPacket.expenseCount} expenses ·{" "}
-                      {episode.originalPacket.documentCount} documents ·{" "}
-                      {formatMoney(episode.originalPacket.totalCop, "COP")}
-                    </span>
+          )}
+          {/* Bilingual EN/ES Clinic Request Slip (Pale Sky Surface for Calm Readability) */}
+          {firstSlip && (
+            <dialog
+              ref={dialog}
+              onClose={() => setSlipId(null)}
+              aria-labelledby="slip-title"
+              className="gc-slip card-sky"
+              data-testid="clinic-request-slip"
+            >
+              <div className="stack-sm">
+                <div className="row-between">
+                  <div>
+                    <div className="eyebrow">Ready to Copy or Print Locally</div>
+                    <h3 className="card-title" style={{ marginTop: 2 }}>
+                      <span id="slip-title">Itemized invoice request</span>
+                    </h3>
                   </div>
-                  <div className="meta-muted mono" style={{ marginTop: 4 }}>
-                    Packet {episode.originalPacket.packetId} · SHA-256{" "}
-                    {episode.originalPacket.packetHash}
+                  <div className="row no-print">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-dark"
+                      onClick={() =>
+                        void handleCopyClinicSlip(
+                          `${firstSlip.englishText}\n\n---\n\n${firstSlip.spanishText}`
+                        )
+                      }
+                    >
+                      {copiedSlip ? "Copied EN + ES Slip" : "Copy EN + ES Slip"}
+                    </button>
+                    <button type="button" className="btn btn-sm" onClick={() => window.print()}>
+                      Print slip
+                    </button>
+                    <button
+                      className="btn btn-sm"
+                      data-testid="close-slip-btn"
+                      onClick={() => dialog.current?.close()}
+                    >
+                      Close
+                    </button>
                   </div>
                 </div>
-                <span className="badge badge-green">Locked · Unchanged</span>
+                <div className="grid-2">
+                  <div>
+                    <div className="eyebrow" style={{ marginBottom: 4 }}>
+                      English
+                    </div>
+                    <div className="slip-box">{firstSlip.englishText}</div>
+                  </div>
+                  <div>
+                    <div className="eyebrow" style={{ marginBottom: 4 }}>
+                      Español
+                    </div>
+                    <div className="slip-box" lang="es">
+                      {firstSlip.spanishText}
+                    </div>
+                  </div>
+                </div>
+                {copyFailed && <p role="alert">Clipboard unavailable. Select the text above to copy it.</p>}
               </div>
-            </div>
+            </dialog>
+          )}
 
-            {activeLabRequest && (
-              <div className="callout callout-amber stack-sm" data-testid="open-lab-request">
+          {/* Immutable Packet & Versioned Supplements Evidence */}
+          {episode.originalPacket && (
+            <div className="stack-sm">
+              <div className="callout callout-green" data-testid="immutable-packet-card">
                 <div className="row-between">
                   <div>
                     <strong>
-                      Mock Insurer Follow-Up Request ({activeLabRequest.requestId}):{" "}
-                      {activeLabRequest.requestedItem}
+                      Original Packet v{episode.originalPacket.version} (Immutable ·{" "}
+                      {episode.originalPacket.submissionType === "STANDARD_IMMUTABLE"
+                        ? "Standard Submission"
+                        : "Manual Review Path"}
+                      )
                     </strong>
-                    <div style={{ fontSize: 13, marginTop: 3 }}>{activeLabRequest.reason}</div>
+                    <div style={{ fontSize: 13.5, marginTop: 3 }}>
+                      <span className="tabular">
+                        {episode.originalPacket.expenseCount} expenses ·{" "}
+                        {episode.originalPacket.documentCount} documents ·{" "}
+                        {formatMoney(episode.originalPacket.totalCop, "COP")}
+                      </span>
+                    </div>
+                    <div className="meta-muted mono" style={{ marginTop: 4 }}>
+                      Packet {episode.originalPacket.packetId} · SHA-256 {episode.originalPacket.packetHash}
+                    </div>
                   </div>
-                  <span
-                    className={`badge ${
-                      activeLabRequest.status === "NEEDS_REVIEW" ? "badge-error" : "badge-amber"
-                    }`}
-                  >
-                    {activeLabRequest.status === "NEEDS_REVIEW"
-                      ? "Needs Review"
-                      : "Open · Action Needed"}
-                  </span>
+                  <span className="badge badge-green">Locked · Unchanged</span>
                 </div>
+              </div>
 
-                {activeLabRequest.pendingReviewNote && (
-                  <div className="callout callout-error" data-testid="supplement-review-state">
-                    <strong>Classification Uncertain — Needs Review:</strong>{" "}
-                    {activeLabRequest.pendingReviewNote}
+              {activeLabRequest && (
+                <div className="callout callout-amber stack-sm" data-testid="open-lab-request">
+                  <div className="row-between">
+                    <div>
+                      <strong>
+                        Mock Insurer Follow-Up Request ({activeLabRequest.requestId}):{" "}
+                        {activeLabRequest.requestedItem}
+                      </strong>
+                      <div style={{ fontSize: 13, marginTop: 3 }}>{activeLabRequest.reason}</div>
+                    </div>
+                    <span
+                      className={`badge ${
+                        activeLabRequest.status === "NEEDS_REVIEW" ? "badge-error" : "badge-amber"
+                      }`}
+                    >
+                      {activeLabRequest.status === "NEEDS_REVIEW" ? "Needs Review" : "Open · Action Needed"}
+                    </span>
                   </div>
-                )}
 
-                <div className="row">
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => void handleAttachLabSupplementFixture()}
-                    disabled={busy}
-                    data-testid="attach-lab-supplement-btn"
-                  >
-                    Attach Lab Results PDF Only (Versioned Supplement)
-                  </button>
-                  <input
-                    ref={suppFileInputRef}
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    data-testid="custom-supp-pdf-input"
-                    style={{ display: "none" }}
-                    onChange={(e) => void handleCustomSupplementUpload(e.target.files?.[0])}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => suppFileInputRef.current?.click()}
-                    disabled={busy}
-                  >
-                    Upload Custom Supplement PDF...
-                  </button>
-                </div>
-              </div>
-            )}
+                  {activeLabRequest.pendingReviewNote && (
+                    <div className="callout callout-error" data-testid="supplement-review-state">
+                      <strong>Classification Uncertain — Needs Review:</strong>{" "}
+                      {activeLabRequest.pendingReviewNote}
+                    </div>
+                  )}
 
-            {episode.supplements.map((s) => (
-              <div
-                key={s.supplementId}
-                className="callout callout-lime"
-                data-testid="supplement-diff-card"
-              >
-                <div className="row-between">
-                  <strong>
-                    Versioned Supplement #{s.supplementSeq} Attached ({s.addedFilename})
-                  </strong>
-                  <span className="badge badge-green">Original Packet v1 Intact</span>
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => void handleAttachLabSupplementFixture()}
+                      disabled={busy}
+                      data-testid="attach-lab-supplement-btn"
+                    >
+                      Attach sample results
+                    </button>
+                    <input
+                      ref={suppFileInputRef}
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      data-testid="custom-supp-pdf-input"
+                      style={{ display: "none" }}
+                      onChange={(e) => void handleCustomSupplementUpload(e.target.files?.[0])}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => suppFileInputRef.current?.click()}
+                      disabled={busy}
+                    >
+                      Upload a PDF
+                    </button>
+                  </div>
                 </div>
-                <div style={{ fontSize: 13, marginTop: 4 }}>{s.diffSummary}</div>
-                <div className="meta-muted mono" style={{ marginTop: 4 }}>
-                  Supplement Hash: {s.supplementHash} · Verified Original Packet Hash Unchanged:{" "}
-                  {s.originalPacketHashUnchanged}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+              )}
 
-        {/* Unavailable Paperwork Review Path */}
-        {episode.hasUnavailablePaperworkReviewPath && (
-          <div className="card-subtle">
-            <div className="row-between">
-              <div>
-                <strong style={{ fontSize: 13.5 }}>
-                  Itemized invoice unavailable or paperwork ambiguous?
-                </strong>
-                <div className="meta-muted" style={{ marginTop: 2 }}>
-                  Open a separate manual review path where supported by the simulated insurer.
+              {episode.supplements.map((s) => (
+                <div key={s.supplementId} className="callout callout-lime" data-testid="supplement-diff-card">
+                  <div className="row-between">
+                    <strong>Supplement #{s.supplementSeq} attached</strong>
+                    <span className="badge badge-green">Original v1 intact</span>
+                  </div>
+                  <div style={{ fontSize: 13, marginTop: 4 }}>{s.diffSummary}</div>
+                  <div className="meta-muted mono" style={{ marginTop: 4 }}>
+                    <details>
+                      <summary>Compare packet hashes</summary>
+                      {s.addedFilename}
+                      <br />
+                      Supplement {s.supplementHash}
+                      <br />
+                      Original {s.originalPacketHashUnchanged}
+                    </details>
+                  </div>
                 </div>
-              </div>
+              ))}
+            </div>
+          )}
+
+          {isOriginalLocked && (
+            <div className="gc-partner" data-testid="claims-partner-console">
+              <span className="eyebrow">Simulated insurer</span>
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => setShowReviewPath((v) => !v)}
+                data-testid="simulate-lab-request-btn"
+                disabled={busy || episode.infoRequests.length > 0}
+                onClick={() => void handleSimulateInsurerLabRequest()}
               >
-                {showReviewPath ? "Hide Review Path" : "Unavailable Paperwork Review Path"}
+                {episode.infoRequests.length ? "Follow-up requested" : "Request lab results"}
               </button>
             </div>
-
-            {showReviewPath && (
-              <div className="stack-sm" style={{ marginTop: 12 }}>
-                <div className="field">
-                  <label htmlFor="manual-review-reason">
-                    Explain why the itemized invoice cannot be obtained (min 12 chars)
-                  </label>
-                  <textarea
-                    id="manual-review-reason"
-                    rows={2}
-                    value={reviewReason}
-                    onChange={(e) => setReviewReason(e.target.value)}
-                    placeholder="Example: Clinic closed permanently after visit; only card slip and doctor note available."
-                  />
-                </div>
-                <div className="row">
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-danger-outline"
-                    onClick={() => void handleSubmitManualReview()}
-                    disabled={busy}
-                  >
-                    Submit via Simulated Insurer Manual Review Path
-                  </button>
-                  <span className="meta-muted">Insurer reviewer decides acceptance.</span>
-                </div>
+          )}
+        </section>
+      </div>
+      {/* Unavailable Paperwork Review Path */}
+      {episode.hasUnavailablePaperworkReviewPath && (
+        <div className="card-subtle">
+          <div className="row-between">
+            <div>
+              <strong style={{ fontSize: 13.5 }}>Itemized invoice unavailable or paperwork ambiguous?</strong>
+              <div className="meta-muted" style={{ marginTop: 2 }}>
+                Open a separate manual review path where supported by the simulated insurer.
               </div>
-            )}
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => setShowReviewPath((v) => !v)}>
+              {showReviewPath ? "Hide Review Path" : "Unavailable Paperwork Review Path"}
+            </button>
           </div>
-        )}
 
-        {/* Calm KPI Summary Strip */}
-        <div className="kpi-strip">
-          <div className="kpi-box">
-            <div className="eyebrow">Uploads in Case</div>
-            <div className="kpi-value tabular">{episode.documents.length} PDFs</div>
-            <div className="kpi-sub">
-              {episode.documents.filter((d) => !d.isSupplement).length} primary ·{" "}
-              {episode.supplements.length} supplement(s)
+          {showReviewPath && (
+            <div className="stack-sm" style={{ marginTop: 12 }}>
+              <div className="field">
+                <label htmlFor="manual-review-reason">
+                  Explain why the itemized invoice cannot be obtained (min 12 chars)
+                </label>
+                <textarea
+                  id="manual-review-reason"
+                  rows={2}
+                  value={reviewReason}
+                  onChange={(e) => setReviewReason(e.target.value)}
+                  placeholder="Example: Clinic closed permanently after visit; only card slip and doctor note available."
+                />
+              </div>
+              <div className="row">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger-outline"
+                  onClick={() => void handleSubmitManualReview()}
+                  disabled={busy}
+                >
+                  Submit via Simulated Insurer Manual Review Path
+                </button>
+                <span className="meta-muted">Insurer reviewer decides acceptance.</span>
+              </div>
             </div>
-          </div>
-          <div className="kpi-box">
-            <div className="eyebrow">Preserved Visit Dates</div>
-            <div className="kpi-value tabular">{episode.distinctVisitDates.length} dates</div>
-            <div className="kpi-sub mono" style={{ fontSize: 11.5 }}>
-              {episode.distinctVisitDates[0]} →{" "}
-              {episode.distinctVisitDates[episode.distinctVisitDates.length - 1]}
-            </div>
-          </div>
-          <div className="kpi-box">
-            <div className="eyebrow">Active Claimed Total</div>
-            <div className="kpi-value tabular">
-              {formatMoney(episode.totalActiveCop, "COP")}
-            </div>
-            <div className="kpi-sub tabular">
-              ≈ €{episode.totalActiveEurEstimate.toFixed(2)} (illustrative FX)
-            </div>
-          </div>
-          <div className="kpi-box">
-            <div className="eyebrow">Submission Readiness</div>
-            <div className="kpi-value">
-              {episode.originalPacket
-                ? "1 Immutable Packet"
-                : episode.blockers.length === 0
-                  ? "Ready to Submit"
-                  : `${episode.blockers.length} Blocker(s)`}
-            </div>
-            <div className="kpi-sub">
-              {episode.originalPacket
-                ? `Hash ${episode.originalPacket.packetHash.slice(0, 12)}`
-                : "0 mock packets sent"}
-            </div>
-          </div>
+          )}
         </div>
-      </section>
+      )}
 
       {/* 2. Expenses by Visit Date */}
-      <section className="card">
+      <details className="card gc-detail">
+        <summary>Expenses &amp; supporting documents · {episode.expenses.length} records</summary>
         <div className="row-between" style={{ marginBottom: 14 }}>
           <div>
             <h3 className="card-title">
@@ -936,7 +1008,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                             key={d.documentId}
                             type="button"
                             className="btn btn-sm"
-                            onClick={() => setSelectedDocId(d.documentId)}
+                            onClick={() => inspect(d.documentId)}
                           >
                             {d.claimDisposition === "LINKED_SUPPORTING_DOC"
                               ? "Supporting PDF"
@@ -954,9 +1026,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                       {exp.status === "NEEDS_REVIEW" ? (
                         <>
                           COP 0
-                          <div style={{ fontSize: 11.5, color: "var(--amber)" }}>
-                            Contributes no amount
-                          </div>
+                          <div style={{ fontSize: 11.5, color: "var(--amber)" }}>Contributes no amount</div>
                         </>
                       ) : (
                         <>
@@ -966,9 +1036,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                       )}
                     </td>
                     <td>
-                      {exp.status === "COMPLETE" && (
-                        <span className="badge badge-green">Complete</span>
-                      )}
+                      {exp.status === "COMPLETE" && <span className="badge badge-green">Complete</span>}
                       {exp.status === "NEEDS_REVIEW" && (
                         <span className="badge badge-amber">Needs review</span>
                       )}
@@ -985,10 +1053,10 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
             </tbody>
           </table>
         </div>
-      </section>
+      </details>
 
       {/* 3. Side-by-Side Source PDF & Editable Extraction Inspector */}
-      <section className="split-episode">
+      <section ref={inspector} tabIndex={-1} className="split-episode">
         <div className="card stack-sm">
           <div className="row-between">
             <h3 className="card-title">Uploaded PDFs ({episode.documents.length})</h3>
@@ -998,8 +1066,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
           {episode.documents.map((doc) => {
             const isSelected = doc.documentId === selectedDoc?.documentId;
             const isDismissed =
-              (Boolean(doc.suspectedDuplicateOfId) &&
-                doc.duplicateResolution === "DISMISSED_DUPLICATE") ||
+              (Boolean(doc.suspectedDuplicateOfId) && doc.duplicateResolution === "DISMISSED_DUPLICATE") ||
               doc.claimDisposition === "EXCLUDED_NON_EXPENSE";
             const hasNeedsReview = episode.blockers.some(
               (b) =>
@@ -1010,9 +1077,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
               <button
                 key={doc.documentId}
                 type="button"
-                className={`doc-item ${isSelected ? "selected" : ""} ${
-                  isDismissed ? "dismissed" : ""
-                }`}
+                className={`doc-item ${isSelected ? "selected" : ""} ${isDismissed ? "dismissed" : ""}`}
                 onClick={() => setSelectedDocId(doc.documentId)}
                 data-testid={`doc-btn-${doc.documentId}`}
               >
@@ -1060,9 +1125,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                 </h3>
               </div>
               <div className="row">
-                {selectedDoc.editedByMember && (
-                  <span className="badge badge-sky">Edited by member</span>
-                )}
+                {selectedDoc.editedByMember && <span className="badge badge-sky">Edited by member</span>}
                 <a
                   href={`/api/documents/${encodeURIComponent(selectedDoc.documentId)}/pdf`}
                   target="_blank"
@@ -1095,10 +1158,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
             )}
 
             {selectedDoc.claimDisposition === "LINKED_SUPPORTING_DOC" && (
-              <div
-                className="callout callout-sky row-between"
-                data-testid="linked-supporting-banner"
-              >
+              <div className="callout callout-sky row-between" data-testid="linked-supporting-banner">
                 <div>
                   <strong>Linked as Supporting Document:</strong>{" "}
                   {selectedDoc.dispositionNote ??
@@ -1122,17 +1182,16 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                 <div>
                   <strong>Needs Review — Cannot Count as a Completed Expense</strong>
                   <div style={{ fontSize: 13, marginTop: 4 }}>
-                    This upload contributes <strong>COP 0</strong> and blocks normal submission
-                    until resolved:
+                    This upload contributes <strong>COP 0</strong> and blocks normal submission until
+                    resolved:
                   </div>
-                  {selectedDocBlocker.missingFields &&
-                    selectedDocBlocker.missingFields.length > 0 && (
-                      <ul style={{ margin: "6px 0 0 18px", padding: 0, fontSize: 12.5 }}>
-                        {selectedDocBlocker.missingFields.map((mf, i) => (
-                          <li key={i}>{mf}</li>
-                        ))}
-                      </ul>
-                    )}
+                  {selectedDocBlocker.missingFields && selectedDocBlocker.missingFields.length > 0 && (
+                    <ul style={{ margin: "6px 0 0 18px", padding: 0, fontSize: 12.5 }}>
+                      {selectedDocBlocker.missingFields.map((mf, i) => (
+                        <li key={i}>{mf}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 <div className="row">
@@ -1152,9 +1211,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                     accept="application/pdf,.pdf"
                     data-testid="replace-doc-pdf-input"
                     style={{ display: "none" }}
-                    onChange={(e) =>
-                      void handleReplaceDocumentUpload(selectedDoc, e.target.files?.[0])
-                    }
+                    onChange={(e) => void handleReplaceDocumentUpload(selectedDoc, e.target.files?.[0])}
                   />
                   <button
                     type="button"
@@ -1222,11 +1279,9 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                     <button
                       type="button"
                       className="btn btn-dark btn-sm"
-                      onClick={() =>
-                        void handleResolveDuplicate(selectedDoc, "DISMISSED_DUPLICATE")
-                      }
+                      onClick={() => void handleResolveDuplicate(selectedDoc, "DISMISSED_DUPLICATE")}
                       disabled={busy || selectedDoc.duplicateResolution === "DISMISSED_DUPLICATE"}
-                      data-testid="dismiss-duplicate-btn"
+                      data-testid="inspector-dismiss-duplicate-btn"
                     >
                       Dismiss as Duplicate
                     </button>
@@ -1247,14 +1302,14 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
               episode.blockers.some((b) => b.documentId === selectedDoc.documentId) && (
                 <div className="callout callout-error row-between">
                   <div>
-                    <strong>Missing Itemized Invoice:</strong> This card slip confirms payment but
-                    lacks itemized services and diagnosis.
+                    <strong>Missing Itemized Invoice:</strong> This card slip confirms payment but lacks
+                    itemized services and diagnosis.
                   </div>
                   <div className="row">
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => setShowSlipPanel(true)}
+                      onClick={() => setSlipId(selectedDoc.expenseId)}
                     >
                       Open EN/ES Clinic Slip
                     </button>
@@ -1263,7 +1318,7 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
                       className="btn btn-dark btn-sm"
                       onClick={() => void handleAttachItemizedFixture()}
                       disabled={busy}
-                      data-testid="attach-itemized-btn"
+                      data-testid="inspector-attach-itemized-btn"
                     >
                       Attach Itemized Invoice PDF
                     </button>
@@ -1497,37 +1552,6 @@ export function ClaimsEpisodeView({ episode, onEpisodeUpdated }: Props) {
           />
         </div>
       </section>
-
-      {/* 5. Clearly Separated Simulated Partner Zone */}
-      <div className="partner-zone">
-        <section className="partner-console" data-testid="claims-partner-console">
-          <div className="partner-console-header">
-            <div className="row">
-              <span className="partner-tag">Simulated Partner Console · Demo Only</span>
-              <strong style={{ fontSize: 14 }}>Mock Insurer Follow-Up Simulator</strong>
-            </div>
-            <span className="meta-muted">Separate from member actions</span>
-          </div>
-          <div className="row">
-            <button
-              type="button"
-              className="btn btn-partner btn-sm"
-              onClick={() => void handleSimulateInsurerLabRequest()}
-              disabled={busy || !episode.originalPacket || episode.infoRequests.length > 0}
-              data-testid="simulate-lab-request-btn"
-            >
-              Mock Insurer: Request Pre-Op Lab Results (REQ-LAB-01)
-            </button>
-            <span className="meta-muted">
-              {!episode.originalPacket
-                ? "Available after Packet v1 is submitted."
-                : episode.infoRequests.length > 0
-                  ? "REQ-LAB-01 already sent by mock insurer."
-                  : "Requests 1 supporting lab PDF without asking to resubmit Packet v1."}
-            </span>
-          </div>
-        </section>
-      </div>
     </div>
   );
 }

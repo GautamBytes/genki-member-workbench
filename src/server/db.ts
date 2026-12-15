@@ -32,6 +32,7 @@ import { projectHandoffState, type RawHandoffEventRow } from "./handoffProjector
 import { convertToEurEstimate, parseSyntheticInvoicePdf } from "./pdfExtractor.js";
 import {
   detectContractGaps,
+  parseIsoDay,
   resolvePolicyVersionForVisit,
   runPolicyEvalSuite
 } from "./policyEngine.js";
@@ -90,7 +91,6 @@ function formatMoney(amount: number, currency: CurrencyCode): string {
   return `${currency} ${formatted}`;
 }
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function evaluateDocumentReadiness(doc: ClaimDocumentRecord): string[] {
   const issues: string[] = [];
@@ -107,8 +107,8 @@ function evaluateDocumentReadiness(doc: ClaimDocumentRecord): string[] {
   if (!doc.provider || !doc.provider.trim()) {
     issues.push("Missing provider name");
   }
-  if (!doc.visitDate || !ISO_DATE_RE.test(doc.visitDate)) {
-    issues.push("Missing visit date");
+  if (!doc.visitDate || parseIsoDay(doc.visitDate) === null) {
+    issues.push(doc.visitDate ? "Invalid visit date" : "Missing visit date");
   }
   if (!doc.invoiceNumber || !doc.invoiceNumber.trim()) {
     issues.push("Missing invoice number");
@@ -850,7 +850,7 @@ export class GenkiWorkbenchStore {
       ...new Set(
         countableExpenses
           .map((e) => e.visitDate)
-          .filter((d) => ISO_DATE_RE.test(d))
+          .filter((d) => parseIsoDay(d) !== null)
       )
     ].sort();
 
@@ -1871,6 +1871,12 @@ export class GenkiWorkbenchStore {
       let linkedDocumentId: string | null = null;
 
       if (input.linkedDocumentId) {
+        const ownsEpisode = this.db.prepare(
+          "SELECT 1 FROM episodes WHERE episode_id = ? AND member_id = ?"
+        ).get(EPISODE_ID, memberId);
+        if (!ownsEpisode) {
+          throw new HttpError(409, "MEMBER_MISMATCH", "Choose a document from this member’s own episode.");
+        }
         const linked = this.loadDocuments(EPISODE_ID).find(
           (d) => d.documentId === input.linkedDocumentId
         );
@@ -1954,6 +1960,9 @@ export class GenkiWorkbenchStore {
         return this.getPolicyTimeline();
       }
       const nextStart = confirmedStartDate?.trim() || String(pending.start_date);
+      if (parseIsoDay(nextStart) === null) {
+        throw new HttpError(400, "INVALID_START_DATE", "Use a valid calendar date for the start.");
+      }
       this.db
         .prepare(
           `UPDATE member_contract_periods

@@ -1,717 +1,516 @@
 import { useState } from "react";
-import type {
-  PolicyDocumentVersion,
-  PolicyEvalSuiteResult,
-  PolicyTimelinePayload
-} from "../../shared/types";
+import type { PolicyDocumentVersion, PolicyEvalSuiteResult, PolicyTimelinePayload } from "../../shared/types";
 import { api } from "../api";
+import "./policy.css";
 
 interface Props {
   timeline: PolicyTimelinePayload;
   onTimelineUpdated: (next: PolicyTimelinePayload) => void;
 }
 
+const dateLabel = (day: string | null) =>
+  day
+    ? new Date(day.slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-US", {
+        timeZone: "UTC",
+        month: "short",
+        day: "numeric",
+        year: "numeric"
+      })
+    : "Missing";
+const periodLabels = {
+  CONFIRMED: "Confirmed",
+  SCHEDULED: "Scheduled",
+  PENDING_CONFIRMATION: "Pending confirmation"
+};
+const resultLabels = {
+  RESOLVED_POLICY_VERSION: "Recorded version",
+  PENDING_CONFIRMATION: "Waiting for confirmation",
+  COVERAGE_GAP: "Gap in records",
+  NEEDS_REVIEW: "Needs review"
+};
+
 export function PolicyTimelineView({ timeline, onTimelineUpdated }: Props) {
-  const [selectedMemberId, setSelectedMemberId] = useState<string>(
-    timeline.members[0]?.memberId ?? "mem_sofia"
-  );
-  const [inspectVersion, setInspectVersion] = useState<PolicyDocumentVersion | null>(null);
-  const [evalResult, setEvalResult] = useState<PolicyEvalSuiteResult | null>(null);
+  const [memberId, setMemberId] = useState("mem_sofia");
+  const [visitId, setVisitId] = useState("");
+  const [source, setSource] = useState<PolicyDocumentVersion | null>(null);
+  const [checks, setChecks] = useState<PolicyEvalSuiteResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [docId, setDocId] = useState("");
+  const [upload, setUpload] = useState("2026-11-18");
+  const [conflict, setConflict] = useState("");
+  const member = timeline.members.find((m) => m.memberId === memberId) ?? timeline.members[0];
+  const selected =
+    member.visits.find((v) => v.visitId === visitId) ??
+    member.visits.find(
+      (v) => v.visitId === "pv_sofia_pre_late_upload" || v.visitId === "pv_elena_pending_check"
+    ) ??
+    member.visits[0];
+  const doc = timeline.claimDocuments.find((d) => d.documentId === docId) ?? timeline.claimDocuments[0];
+  const gap = member.detectedGaps[0];
+  const current = selected?.resolution;
+  const pending = member.periods.find((p) => p.status === "PENDING_CONFIRMATION");
+  const sameMember = member.memberId === "mem_sofia";
+  const version = timeline.versions.find((v) => v.versionId === current?.policyVersionId);
 
-  const [selectedClaimDocId, setSelectedClaimDocId] = useState<string>(
-    timeline.claimDocuments[0]?.documentId ?? ""
-  );
-  const [linkedUploadDateOverride, setLinkedUploadDateOverride] = useState("2026-11-18");
-  const [linkedContradictionDate, setLinkedContradictionDate] = useState("");
-
-  const [visitTitle, setVisitTitle] = useState("Manual Visit Policy Check");
-  const [visitProvider, setVisitProvider] = useState("Ortopedia Andina Consultorio, Bogotá");
-  const [visitDate, setVisitDate] = useState("2026-10-24");
-  const [uploadedAt, setUploadedAt] = useState("2026-11-18");
-  const [conflictingDate, setConflictingDate] = useState("");
-  const [ambiguousDateText, setAmbiguousDateText] = useState("");
-
-  const member =
-    timeline.members.find((m) => m.memberId === selectedMemberId) ?? timeline.members[0];
-  const versionMap = new Map(timeline.versions.map((v) => [v.versionId, v]));
-  const selectedClaimDoc =
-    timeline.claimDocuments.find((d) => d.documentId === selectedClaimDocId) ??
-    timeline.claimDocuments[0] ??
-    null;
-
-  async function handleLinkClaimsPdf() {
-    if (!selectedClaimDoc) return;
+  async function run(task: () => Promise<void>) {
+    setError("");
     setBusy(true);
-    setBanner(null);
     try {
-      const res = await api.addPolicyVisit({
-        memberId: member.memberId,
-        linkedDocumentId: selectedClaimDoc.documentId,
-        uploadedAt: linkedUploadDateOverride.trim() || selectedClaimDoc.uploadedAt,
-        conflictingDate: linkedContradictionDate.trim() || null
-      });
-      onTimelineUpdated(res.timeline);
-      setBanner(
-        `Linked Claims PDF "${selectedClaimDoc.filename}" (visit ${res.visit.visitDate ?? "missing"}, uploaded ${res.visit.uploadedAt}) → ${res.visit.resolution.policyVersionId ?? res.visit.resolution.status.replace(/_/g, " ")}.`
-      );
+      await task();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not refresh the timeline.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleAddVisit(override?: {
-    title: string;
-    provider: string;
-    visitDate: string | null;
-    uploadedAt: string;
-    conflictingDate?: string | null;
-    ambiguousDateText?: string | null;
-  }) {
-    setBusy(true);
-    setBanner(null);
-    try {
-      const payload = override ?? {
-        title: visitTitle,
-        provider: visitProvider,
-        visitDate: visitDate.trim() || null,
-        uploadedAt: uploadedAt.trim() || "2026-11-18",
-        conflictingDate: conflictingDate.trim() || null,
-        ambiguousDateText: ambiguousDateText.trim() || null
-      };
-      const res = await api.addPolicyVisit({
-        memberId: member.memberId,
-        ...payload
-      });
-      onTimelineUpdated(res.timeline);
-      setBanner(
-        `Recorded visit "${res.visit.title}" → ${res.visit.resolution.status.replace(/_/g, " ")}${
-          res.visit.resolution.policyVersionId
-            ? ` (${res.visit.resolution.policyVersionId})`
-            : ""
-        }.`
-      );
-    } finally {
-      setBusy(false);
-    }
+  function record(values: Omit<Parameters<typeof api.addPolicyVisit>[0], "memberId">) {
+    return run(async () => {
+      const result = await api.addPolicyVisit({ memberId: member.memberId, ...values });
+      onTimelineUpdated(result.timeline);
+      setVisitId(result.visit.visitId);
+      setSource(null);
+    });
   }
-
-  async function handleConfirmPendingNative() {
-    setBusy(true);
-    setBanner(null);
-    try {
-      const updated = await api.confirmPendingContract("mem_elena", "2026-12-20");
-      onTimelineUpdated(updated);
-      setBanner(
-        "Simulated insurer confirmation received: Elena Rossi's Genki Native contract is now CONFIRMED starting 2026-12-20 (Dec 16–19 gap remains visible)."
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleRunEvals() {
-    setBusy(true);
-    try {
-      const res = await api.runPolicyEvals();
-      setEvalResult(res);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const elenaHasPending = timeline.members
-    .find((m) => m.memberId === "mem_elena")
-    ?.periods.some((p) => p.status === "PENDING_CONFIRMATION");
 
   return (
-    <div className="stack-md">
-      {/* 1. Header + Soft Pale-Lime / Pale-Sky Staggered Member Comparison */}
-      <section className="card stack-md">
-        <div className="row-between">
-          <div>
-            <div className="eyebrow">Member Center · Contract & Document Version Timeline</div>
-            <h2 className="section-title" style={{ marginTop: 4 }}>
-              Policy Transition Timeline
-            </h2>
-            <p className="section-sub">
-              Genki’s <strong>September 1, 2026 Native terms</strong> (launched{" "}
-              <span className="mono">{timeline.comparison.termsLaunchDate}</span>) activate on each
-              member’s own renewal date. Document lookup is separate from claim eligibility.
-            </p>
-          </div>
-          <div className="row">
-            <span className="badge badge-neutral">Version Lookup ≠ Claim Eligibility</span>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => void handleRunEvals()}
-              disabled={busy}
-              data-testid="run-policy-evals-btn"
-            >
-              Run Policy Eval Suite (10 cases)
-            </button>
-          </div>
+    <section className="gp">
+      <div className="gp-head">
+        <div>
+          <h2>Policy timeline</h2>
+          <p>Find the document for a visit. Only the insurer can confirm a claim.</p>
         </div>
-
-        <div className="grid-2">
-          {timeline.comparison.members.map((cm, idx) => (
-            <div key={cm.memberId} className={idx === 0 ? "card-lime" : "card-sky"}>
-              <div className="row-between">
-                <strong style={{ fontSize: 16 }}>{cm.name}</strong>
-                <span className="badge badge-dark tabular">Effective {cm.effectiveDate}</span>
-              </div>
-              <div style={{ fontSize: 13.5, marginTop: 8 }}>
-                Active terms on <span className="mono">2026-11-10</span>:{" "}
-                <strong className="mono">{cm.activeOnNov10_2026}</strong>
-              </div>
-              <div className="meta-muted" style={{ marginTop: 4 }}>
-                Same late-Sept 2026 launch notice (<span className="mono">2026-09-24</span>),
-                applied on each member’s renewal anniversary.
-              </div>
-            </div>
+        <div className="gp-tabs" role="group" aria-label="Sample members">
+          {timeline.members.map((m) => (
+            <button
+              key={m.memberId}
+              data-testid={"select-member-" + m.memberId}
+              disabled={busy}
+              aria-pressed={m.memberId === member.memberId}
+              onClick={() => {
+                setMemberId(m.memberId);
+                setVisitId("");
+                setSource(null);
+                setError("");
+              }}
+            >
+              {m.name}
+            </button>
           ))}
         </div>
-      </section>
-
-      {banner && (
-        <div className="callout callout-lime row-between" role="status" data-testid="policy-banner">
-          <span>{banner}</span>
-          <button type="button" className="btn btn-sm" onClick={() => setBanner(null)}>
-            Dismiss
-          </button>
+      </div>
+      {error && (
+        <div role="alert" className="callout callout-error">
+          {error}
         </div>
       )}
-
-      {/* 2. Member Switcher, Prominent Gaps / Pending Transitions & Contract Periods */}
-      <section className="card stack-md">
-        <div className="row-between">
-          <div className="row">
-            {timeline.members.map((m) => (
-              <button
-                key={m.memberId}
-                type="button"
-                className={`btn btn-sm ${m.memberId === member.memberId ? "btn-dark" : ""}`}
-                onClick={() => setSelectedMemberId(m.memberId)}
-                data-testid={`select-member-${m.memberId}`}
-              >
-                {m.name}
-                {m.nativeTerms2026EffectiveDate
-                  ? ` (${m.nativeTerms2026EffectiveDate})`
-                  : " (Traveler → Native)"}
-              </button>
-            ))}
-          </div>
-          <span className="meta-muted">
-            {member.nationality} · {member.renewalAnniversaryLabel}
-          </span>
-        </div>
-
-        {member.detectedGaps.map((gap) => (
-          <div
-            key={`${gap.startDate}_${gap.endDate}`}
-            className="callout callout-error"
-            data-testid="coverage-gap-banner"
-          >
-            <strong>
-              Coverage Gap Flagged ({gap.days} days: {gap.startDate} to {gap.endDate}):
-            </strong>{" "}
-            {gap.reason}
-          </div>
-        ))}
-
-        <div>
-          <div className="eyebrow" style={{ marginBottom: 10 }}>
-            Recorded Contract Periods ({member.periods.length})
-          </div>
-          <div className="grid-2">
-            {member.periods.map((p) => {
-              const ver = versionMap.get(p.policyVersionId);
-              return (
+      <div className="gp-body" key={member.memberId}>
+        <div className="gp-track">
+          {member.periods.map((period, i) => {
+            const v = timeline.versions.find((v) => v.versionId === period.policyVersionId);
+            const before = member.detectedGaps.find(
+              (g) => g.endDate < period.startDate && g.startDate > (member.periods[i - 1]?.endDate ?? "")
+            );
+            return (
+              <div className="gp-step" key={period.periodId}>
+                {before && (
+                  <div className="gp-gap" data-testid="coverage-gap-banner">
+                    <strong>{before.days}-day gap</strong>
+                    <span>
+                      {dateLabel(before.startDate)} to {dateLabel(before.endDate)}
+                    </span>
+                    <span>No period recorded</span>
+                  </div>
+                )}
                 <div
-                  key={p.periodId}
-                  className={
-                    p.status === "PENDING_CONFIRMATION"
-                      ? "callout callout-amber stack-sm"
-                      : "card-subtle stack-sm"
-                  }
-                  data-testid={`period-${p.periodId}`}
+                  className={"gp-period " + (i ? "gp-sky" : "gp-lime")}
+                  data-testid={"period-" + period.periodId}
                 >
-                  <div className="row-between">
-                    <div>
-                      <strong style={{ fontSize: 15 }}>
-                        {p.product} · {p.tier}
-                      </strong>
-                      <div className="mono" style={{ fontSize: 13, marginTop: 2 }}>
-                        {p.startDate} → {p.endDate ?? "Ongoing"}
-                      </div>
-                    </div>
-                    {p.status === "CONFIRMED" && (
-                      <span className="badge badge-green">Confirmed</span>
-                    )}
-                    {p.status === "SCHEDULED" && (
-                      <span className="badge badge-sky">Scheduled Renewal</span>
-                    )}
-                    {p.status === "PENDING_CONFIRMATION" && (
-                      <span className="badge badge-amber">Pending confirmation · Inactive</span>
-                    )}
+                  <div className="gp-row">
+                    <strong>{period.product}</strong>
+                    <span className="gp-tag">{periodLabels[period.status]}</span>
                   </div>
-
-                  <div style={{ fontSize: 13.5 }}>
-                    <strong>Policy Version:</strong>{" "}
-                    <span className="badge badge-lime mono">{p.policyVersionId}</span>{" "}
-                    <span className="meta-muted">({ver?.versionLabel})</span>
-                  </div>
-
-                  <div style={{ fontSize: 13, color: "var(--ink-muted)" }}>{p.notes}</div>
-
-                  {!p.autoRenews && (
-                    <div style={{ fontSize: 12.5, color: "var(--amber)", fontWeight: 600 }}>
-                      Ends on {p.endDate} without automatic renewal.
-                    </div>
-                  )}
-
-                  <div className="row-between" style={{ marginTop: 4 }}>
-                    <span className="meta-muted">{p.transitionSourceLabel}</span>
-                    {ver && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => setInspectVersion(ver)}
-                      >
-                        View Policy Source
+                  <h3>
+                    {dateLabel(period.startDate)} <span>→</span>{" "}
+                    {period.endDate ? dateLabel(period.endDate) : "Ongoing"}
+                  </h3>
+                  <div className="gp-row">
+                    <span>{v?.versionLabel}</span>
+                    {v && (
+                      <button className="gp-link" onClick={() => setSource(source === v ? null : v)}>
+                        View source
                       </button>
                     )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })}
         </div>
-      </section>
-
-      {inspectVersion && (
-        <section className="card" data-testid="policy-source-drawer">
-          <div className="row-between">
-            <div>
-              <div className="eyebrow">Recorded Policy Source Excerpt</div>
-              <h3 className="card-title" style={{ marginTop: 2 }}>
-                {inspectVersion.title} ({inspectVersion.versionId})
-              </h3>
+        {source && (
+          <aside className="card" data-testid="policy-source-drawer">
+            <div className="gp-row">
+              <strong>{source.title}</strong>
+              <button className="btn btn-sm" onClick={() => setSource(null)}>
+                Close source
+              </button>
             </div>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setInspectVersion(null)}
-            >
-              Close Source
-            </button>
-          </div>
-          <div className="pdf-sheet" style={{ marginTop: 12, minHeight: "auto" }}>
-            <pre>{inspectVersion.excerptMarkdown}</pre>
-          </div>
-        </section>
-      )}
-
-      {/* 3. Linked Claims PDF Lookup + Visits Table + Manual Lookup */}
-      <section className="card stack-md">
-        <div className="row-between">
-          <div>
-            <h3 className="card-title">
-              Visits & Policy-Version Lookup — {member.name}
-            </h3>
-            <p className="section-sub">
-              Uses the recorded visit date—not the upload date—to identify the applicable policy
-              version.
-            </p>
-          </div>
-        </div>
-
-        {/* Option A: Evidence-Backed Lookup Connected to Claims PDF */}
-        <div className="card-sky stack-sm" data-testid="linked-claims-pdf-lookup">
-          <div className="row-between">
-            <div>
-              <div className="eyebrow">Evidence-Backed Lookup · Connected to Claims Episode</div>
-              <strong style={{ fontSize: 15 }}>
-                Select an Existing Claims PDF for Policy-Version Lookup ({member.name})
-              </strong>
+            <pre>{source.excerptMarkdown}</pre>
+          </aside>
+        )}
+        <div className="gp-grid">
+          <section className="card gp-result">
+            <div className="gp-row">
+              <h3>Visit lookup</h3>
+              <span className="meta-muted">Sample records</span>
             </div>
-            {selectedClaimDoc && (
-              <a
-                href={selectedClaimDoc.pdfUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-sm"
-                data-testid="preview-selected-claim-pdf-link"
+            {selected && current && (
+              <div
+                key={selected.visitId + current.status}
+                className="gp-lookup"
+                data-testid="policy-banner"
+                role="status"
               >
-                Open Original PDF ({selectedClaimDoc.filename})
-              </a>
+                <div className="gp-dates">
+                  <div>
+                    Visit date<strong>{dateLabel(selected.visitDate)}</strong>
+                  </div>
+                  <div>
+                    Uploaded<strong>{dateLabel(selected.uploadedAt)}</strong>
+                  </div>
+                  <div>
+                    {resultLabels[current.status]}
+                    <strong>{current.policyVersionId ?? "Unresolved"}</strong>
+                  </div>
+                </div>
+                <div className={"gp-note " + (version ? "" : "gp-warning")}>
+                  {selected.conflictingDate
+                    ? "Two records disagree. Check " +
+                      dateLabel(selected.visitDate) +
+                      " against " +
+                      dateLabel(selected.conflictingDate) +
+                      " before choosing a version."
+                    : selected.visitDate &&
+                        member.nativeTerms2026EffectiveDate &&
+                        version &&
+                        selected.visitDate < member.nativeTerms2026EffectiveDate &&
+                        selected.uploadedAt >= member.nativeTerms2026EffectiveDate
+                      ? "The visit took place before the " +
+                        dateLabel(member.nativeTerms2026EffectiveDate) +
+                        " renewal. The later upload keeps the earlier terms."
+                      : current.status === "PENDING_CONFIRMATION"
+                        ? "The proposed contract is still pending. The visit has no confirmed document yet."
+                        : version
+                          ? "The visit falls within the recorded period for " + version.versionLabel + "."
+                          : current.explanation}
+                </div>
+              </div>
             )}
-          </div>
-
-          <div className="grid-3">
-            <div className="field">
-              <label htmlFor="linked-claim-doc-select">Existing Claims PDF</label>
-              <select
-                id="linked-claim-doc-select"
-                value={selectedClaimDoc?.documentId ?? ""}
-                onChange={(e) => setSelectedClaimDocId(e.target.value)}
-                data-testid="linked-claim-doc-select"
-              >
-                {timeline.claimDocuments.map((d) => (
-                  <option key={d.documentId} value={d.documentId}>
-                    {d.filename} ({d.visitDate ?? "missing date"} · {d.provider})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="linked-upload-date">Upload Date (e.g. after Nov 1 renewal)</label>
-              <input
-                id="linked-upload-date"
-                type="date"
-                value={linkedUploadDateOverride}
-                onChange={(e) => setLinkedUploadDateOverride(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="linked-contradiction-date">
-                Optional Contradicting Date (Needs review)
-              </label>
-              <input
-                id="linked-contradiction-date"
-                type="date"
-                value={linkedContradictionDate}
-                onChange={(e) => setLinkedContradictionDate(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {selectedClaimDoc && (
-            <div className="row-between" style={{ fontSize: 13 }}>
-              <span>
-                Visit date:{" "}
-                <strong className="mono">{selectedClaimDoc.visitDate ?? "Missing"}</strong> ·
-                Uploaded:{" "}
-                <strong className="mono">
-                  {linkedUploadDateOverride || selectedClaimDoc.uploadedAt}
-                </strong>
-              </span>
+            <div className="gp-actions">
+              {sameMember && (
+                <button
+                  className="btn btn-primary"
+                  disabled={busy}
+                  data-testid="quick-late-upload-btn"
+                  onClick={() =>
+                    void record({
+                      title: "Oct 24 invoice",
+                      provider: "Ortopedia Andina Consultorio, Bogotá",
+                      visitDate: "2026-10-24",
+                      uploadedAt: "2026-11-18"
+                    })
+                  }
+                >
+                  Try late upload
+                </button>
+              )}
+              {gap && (
+                <button className="btn" disabled={busy} onClick={() => setVisitId("pv_elena_gap_check")}>
+                  Check Dec 17
+                </button>
+              )}
+              {gap && (
+                <button className="btn" disabled={busy} onClick={() => setVisitId("pv_elena_pending_check")}>
+                  Check Dec 22
+                </button>
+              )}
               <button
-                type="button"
-                className="btn btn-primary btn-sm"
+                className="btn"
                 disabled={busy}
-                onClick={() => void handleLinkClaimsPdf()}
-                data-testid="link-claims-pdf-btn"
-              >
-                Use Selected Claims PDF for Policy Lookup
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div
-          className="table-scroll"
-          role="region"
-          aria-label="Recorded visits and policy version lookup"
-          tabIndex={0}
-        >
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Visit / Linked Document</th>
-                <th>Visit Date</th>
-                <th>Uploaded</th>
-                <th>Recorded Policy Version</th>
-                <th>Explanation</th>
-              </tr>
-            </thead>
-            <tbody>
-              {member.visits.map((v) => (
-                <tr key={v.visitId} data-testid={`visit-row-${v.visitId}`}>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{v.title}</div>
-                    <div className="row" style={{ marginTop: 4 }}>
-                      <span className="meta-muted">{v.provider}</span>
-                      {v.linkedDocumentUrl ? (
-                        <a
-                          href={v.linkedDocumentUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn btn-sm"
-                          data-testid={`open-linked-pdf-${v.visitId}`}
-                        >
-                          Open Linked PDF: {v.documentRef}
-                        </a>
-                      ) : (
-                        <span className="meta-muted mono">{v.documentRef}</span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="mono">
-                    {v.visitDate ?? <span style={{ color: "var(--amber)" }}>Missing</span>}
-                    {v.conflictingDate && (
-                      <div style={{ fontSize: 11.5, color: "var(--error)" }}>
-                        Conflicts with {v.conflictingDate}
-                      </div>
-                    )}
-                    {v.ambiguousDateText && (
-                      <div style={{ fontSize: 11.5, color: "var(--amber)" }}>
-                        "{v.ambiguousDateText}"
-                      </div>
-                    )}
-                  </td>
-                  <td className="mono">{v.uploadedAt}</td>
-                  <td>
-                    {v.resolution.status === "RESOLVED_POLICY_VERSION" && (
-                      <span className="badge badge-lime mono">{v.resolution.policyVersionId}</span>
-                    )}
-                    {v.resolution.status === "PENDING_CONFIRMATION" && (
-                      <span className="badge badge-amber">Pending confirmation</span>
-                    )}
-                    {v.resolution.status === "COVERAGE_GAP" && (
-                      <span className="badge badge-error">Coverage gap</span>
-                    )}
-                    {v.resolution.status === "NEEDS_REVIEW" && (
-                      <span className="badge badge-amber">Needs review</span>
-                    )}
-                  </td>
-                  <td style={{ fontSize: 13, color: "var(--ink-muted)" }}>
-                    {v.resolution.explanation}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Option B: Separate Manual Date Lookup */}
-        <div className="card-subtle stack-sm">
-          <div className="row-between">
-            <div>
-              <div className="eyebrow">Separate Option · Manual Lookup</div>
-              <strong style={{ fontSize: 14 }}>
-                Manual Policy-Version Lookup (Without Linking a Claims PDF)
-              </strong>
-            </div>
-            <div className="row">
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={busy}
+                data-testid="quick-missing-date-btn"
                 onClick={() =>
-                  void handleAddVisit({
-                    title: "Oct 24 Orthopedic Invoice (Uploaded After Nov 1 Renewal)",
-                    provider: "Ortopedia Andina Consultorio, Bogotá",
-                    visitDate: "2026-10-24",
-                    uploadedAt: "2026-11-18"
-                  })
-                }
-                data-testid="quick-late-upload-btn"
-              >
-                + Late Upload (Oct 24 → Nov 18)
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={busy}
-                onClick={() =>
-                  void handleAddVisit({
-                    title: "Undated Pharmacy Receipt",
-                    provider: "Farmatodo Chicó",
+                  void record({
+                    title: "Undated pharmacy receipt",
+                    provider: "Sample pharmacy",
                     visitDate: null,
                     uploadedAt: "2026-11-19"
                   })
                 }
-                data-testid="quick-missing-date-btn"
               >
-                + Missing Date (Needs review)
+                Missing date
               </button>
               <button
-                type="button"
-                className="btn btn-sm"
+                className="btn"
                 disabled={busy}
+                data-testid="quick-conflicting-date-btn"
                 onClick={() =>
-                  void handleAddVisit({
-                    title: "Conflicting Discharge Summary vs Invoice",
-                    provider: "Clínica del Country",
+                  void record({
+                    title: "Invoice and record disagree",
+                    provider: "Sample clinic",
                     visitDate: "2026-10-31",
                     conflictingDate: "2026-11-02",
                     uploadedAt: "2026-11-19"
                   })
                 }
-                data-testid="quick-conflicting-date-btn"
               >
-                + Conflicting Dates (Oct 31 vs Nov 2)
+                Conflicting dates
               </button>
             </div>
-          </div>
-
-          <div className="grid-3">
-            <div className="field">
-              <label htmlFor="pv-title">Invoice / Visit Title</label>
-              <input
-                id="pv-title"
-                type="text"
-                value={visitTitle}
-                onChange={(e) => setVisitTitle(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pv-visit-date">Visit Date (blank for Missing)</label>
-              <input
-                id="pv-visit-date"
-                type="date"
-                value={visitDate}
-                onChange={(e) => setVisitDate(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pv-upload-date">Upload Date</label>
-              <input
-                id="pv-upload-date"
-                type="date"
-                value={uploadedAt}
-                onChange={(e) => setUploadedAt(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="grid-3">
-            <div className="field">
-              <label htmlFor="pv-provider">Provider</label>
-              <input
-                id="pv-provider"
-                type="text"
-                value={visitProvider}
-                onChange={(e) => setVisitProvider(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pv-conflict">Optional Conflicting Record Date</label>
-              <input
-                id="pv-conflict"
-                type="date"
-                value={conflictingDate}
-                onChange={(e) => setConflictingDate(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pv-ambiguous">Optional Ambiguous Date Text</label>
-              <input
-                id="pv-ambiguous"
-                type="text"
-                placeholder='e.g. "Late Oct / Early Nov"'
-                value={ambiguousDateText}
-                onChange={(e) => setAmbiguousDateText(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="row">
-            <button
-              type="button"
-              className="btn btn-dark btn-sm"
-              disabled={busy}
-              onClick={() => void handleAddVisit()}
-            >
-              Record Visit & Resolve Policy Version
-            </button>
-          </div>
+          </section>
+          {gap ? (
+            <section className="card gp-partner" data-testid="policy-partner-console">
+              <span className="eyebrow">Simulated insurer</span>
+              <h3>{pending ? "Proposed start · Dec 20" : "Confirmed start · Dec 20"}</h3>
+              <p>
+                Traveler ends Dec 15 without automatic renewal. The four days before Native starts remain a
+                gap in the sample records.
+              </p>
+              <button
+                className="btn btn-dark"
+                data-testid="confirm-elena-native-btn"
+                disabled={busy || !pending}
+                onClick={() =>
+                  void run(async () => {
+                    const updated = await api.confirmPendingContract(member.memberId, "2026-12-20");
+                    onTimelineUpdated(updated);
+                    setVisitId("pv_elena_pending_check");
+                    setSource(null);
+                  })
+                }
+              >
+                {pending ? "Simulate confirmation" : "Confirmation recorded"}
+              </button>
+            </section>
+          ) : (
+            <section className="card gp-compare">
+              <h3>Same notice, different renewals</h3>
+              <p>
+                Terms announced {dateLabel(timeline.comparison.termsLaunchDate)}. Compare records on Nov 10,
+                2026.
+              </p>
+              {timeline.comparison.members.map((m) => (
+                <div key={m.memberId} className="gp-row">
+                  <div>
+                    <strong>{m.name}</strong>
+                    <p>Renews {dateLabel(m.effectiveDate)}</p>
+                  </div>
+                  <span className="gp-tag">{m.activeOnNov10_2026}</span>
+                </div>
+              ))}
+            </section>
+          )}
         </div>
-      </section>
-
-      {/* Labeled Evaluation Suite */}
-      {evalResult && (
-        <section className="card" data-testid="policy-eval-results">
-          <div className="row-between" style={{ marginBottom: 12 }}>
-            <div>
-              <div className="eyebrow">Deterministic Policy-Version Verification</div>
-              <h3 className="card-title" style={{ marginTop: 2 }}>
-                Labeled Policy Transition Eval Suite — {evalResult.passed} / {evalResult.total}{" "}
-                passed
-              </h3>
-            </div>
-            <span
-              className={`badge ${evalResult.failed === 0 ? "badge-green" : "badge-error"}`}
-            >
-              {evalResult.passed} / {evalResult.total} passed
-            </span>
-          </div>
-
-          <div
-            className="table-scroll"
-            role="region"
-            aria-label="Policy transition evaluation results"
-            tabIndex={0}
-          >
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Case</th>
-                  <th>Category</th>
-                  <th>Scenario</th>
-                  <th>Expected</th>
-                  <th>Actual</th>
-                  <th>Result</th>
-                </tr>
-              </thead>
-              <tbody>
-                {evalResult.cases.map((c) => (
-                  <tr key={c.caseId}>
-                    <td className="mono">{c.caseId}</td>
-                    <td>{c.category}</td>
-                    <td>{c.description}</td>
-                    <td className="mono" style={{ fontSize: 12 }}>
-                      {c.expectedVersionId ?? c.expectedStatus}
-                    </td>
-                    <td className="mono" style={{ fontSize: 12 }}>
-                      {c.actualVersionId ?? c.actualStatus}
-                    </td>
-                    <td>
-                      <span className={`badge ${c.passed ? "badge-green" : "badge-error"}`}>
-                        {c.passed ? "PASS" : "FAIL"}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {/* Clearly Separated Simulated Partner Zone */}
-      <div className="partner-zone">
-        <section className="partner-console" data-testid="policy-partner-console">
-          <div className="partner-console-header">
-            <div className="row">
-              <span className="partner-tag">Simulated Partner Console · Demo Only</span>
-              <strong style={{ fontSize: 14 }}>Mock Insurer Contract Confirmation</strong>
-            </div>
-            <span className="meta-muted">
-              Proposed contracts stay Pending confirmation until confirmed by the insurer
-            </span>
-          </div>
-          <div className="row">
-            <button
-              type="button"
-              className="btn btn-partner btn-sm"
-              disabled={busy || !elenaHasPending}
-              onClick={() => void handleConfirmPendingNative()}
-              data-testid="confirm-elena-native-btn"
-            >
-              Mock Insurer: Confirm Elena’s Genki Native Start (2026-12-20)
-            </button>
-            <span className="meta-muted">
-              {elenaHasPending
-                ? "Currently Pending confirmation (inactive)."
-                : "Elena's Native start date is now confirmed."}
-            </span>
-          </div>
-        </section>
       </div>
-    </div>
+      <div className="gp-row">
+        <div className="gp-actions">
+          <span className="meta-muted">
+            {member.nationality} · {member.renewalAnniversaryLabel}
+          </span>
+        </div>
+        <button
+          className="btn"
+          disabled={busy}
+          data-testid="run-policy-evals-btn"
+          onClick={() => void run(async () => setChecks(await api.runPolicyEvals()))}
+        >
+          {checks ? checks.passed + " / " + checks.total + " checks passed" : "Run policy checks"}
+        </button>
+      </div>
+      {checks && (
+        <details className="card" open data-testid="policy-eval-results">
+          <summary>
+            Policy checks · {checks.passed} / {checks.total} passed
+          </summary>
+          {checks.cases.map((c) => (
+            <div className="gp-check" key={c.caseId}>
+              <strong>{c.passed ? "Pass" : "Fail"}</strong>
+              <span>
+                {c.caseId} · {c.category}
+                <br />
+                {c.description}
+              </span>
+              <span>
+                Expected {c.expectedVersionId ?? c.expectedStatus}
+                <br />
+                Got {c.actualVersionId ?? c.actualStatus}
+              </span>
+            </div>
+          ))}
+        </details>
+      )}
+      <details className="card">
+        <summary>Visit history · {member.visits.length} records</summary>
+        {member.visits.map((v) => (
+          <div className="gp-visit" key={v.visitId} data-testid={"visit-row-" + v.visitId}>
+            <div className="gp-row">
+              <strong>{v.title}</strong>
+              <button
+                className="btn btn-sm"
+                onClick={() => {
+                  setVisitId(v.visitId);
+                  document.querySelector(".gp-result")?.scrollIntoView({ block: "center" });
+                }}
+              >
+                Inspect visit
+              </button>
+            </div>
+            <p>
+              {v.provider} · Visit {dateLabel(v.visitDate)} · Uploaded {dateLabel(v.uploadedAt)} ·{" "}
+              {v.resolution.policyVersionId ?? resultLabels[v.resolution.status]}
+            </p>
+            <p>{v.resolution.explanation}</p>
+            {v.linkedDocumentUrl ? (
+              <a
+                href={v.linkedDocumentUrl}
+                target="_blank"
+                rel="noreferrer"
+                data-testid={"open-linked-pdf-" + v.visitId}
+              >
+                {v.documentRef}
+              </a>
+            ) : (
+              v.documentRef
+            )}
+          </div>
+        ))}
+      </details>
+      {sameMember && (
+        <details className="card" data-testid="linked-claims-pdf-lookup">
+          <summary>Look up a claims PDF</summary>
+          {doc && (
+            <>
+              <div className="grid-3">
+                <div className="field">
+                  <label htmlFor="linked-claim-doc-select">Claims PDF</label>
+                  <select
+                    id="linked-claim-doc-select"
+                    data-testid="linked-claim-doc-select"
+                    value={doc.documentId}
+                    onChange={(e) => setDocId(e.target.value)}
+                  >
+                    {timeline.claimDocuments.map((d) => (
+                      <option key={d.documentId} value={d.documentId}>
+                        {d.filename} · {d.provider}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="linked-upload-date">Upload date</label>
+                  <input
+                    id="linked-upload-date"
+                    type="date"
+                    value={upload}
+                    onChange={(e) => setUpload(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="linked-contradiction-date">Conflicting date, if any</label>
+                  <input
+                    id="linked-contradiction-date"
+                    type="date"
+                    value={conflict}
+                    onChange={(e) => setConflict(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="gp-row">
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  href={doc.pdfUrl}
+                  data-testid="preview-selected-claim-pdf-link"
+                >
+                  Open PDF · {dateLabel(doc.visitDate)}
+                </a>
+                <button
+                  className="btn btn-primary"
+                  data-testid="link-claims-pdf-btn"
+                  disabled={busy}
+                  onClick={() =>
+                    void record({
+                      linkedDocumentId: doc.documentId,
+                      uploadedAt: upload || doc.uploadedAt,
+                      conflictingDate: conflict || null
+                    }).then(() => document.querySelector(".gp-result")?.scrollIntoView({ block: "center" }))
+                  }
+                >
+                  Check document
+                </button>
+              </div>
+            </>
+          )}
+        </details>
+      )}
+      <details className="card">
+        <summary>Add a visit manually</summary>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            const value = (key: string) => String(form.get(key) ?? "").trim();
+            void record({
+              title: value("title"),
+              provider: value("provider"),
+              visitDate: value("visitDate") || null,
+              uploadedAt: value("uploadedAt"),
+              conflictingDate: value("conflict") || null,
+              ambiguousDateText: value("ambiguous") || null
+            }).then(() => document.querySelector(".gp-result")?.scrollIntoView({ block: "center" }));
+          }}
+        >
+          <div className="grid-3">
+            {[
+              ["title", "Record", "Manual visit", "text"],
+              ["provider", "Provider", "Sample clinic", "text"],
+              ["visitDate", "Visit date", "2026-10-24", "date"],
+              ["uploadedAt", "Upload date", "2026-11-18", "date"],
+              ["conflict", "Conflicting date", "", "date"],
+              ["ambiguous", "Uncertain date text", "", "text"]
+            ].map(([key, label, value, type]) => (
+              <div className="field" key={key}>
+                <label htmlFor={"pv-" + key}>{label}</label>
+                <input
+                  type={type}
+                  name={key}
+                  id={"pv-" + key}
+                  defaultValue={value}
+                  required={key === "uploadedAt"}
+                />
+              </div>
+            ))}
+          </div>
+          <button className="btn btn-dark" disabled={busy}>
+            Record visit
+          </button>
+        </form>
+      </details>
+      <details className="card">
+        <summary>Period details and sources</summary>
+        {member.periods.map((p) => (
+          <div className="gp-visit" key={p.periodId}>
+            <strong>
+              {p.product} · {p.tier} · {p.policyVersionId}
+            </strong>
+            <p>{p.notes}</p>
+            <p>{p.transitionSourceLabel}</p>
+          </div>
+        ))}
+        {member.detectedGaps.map((g) => (
+          <p key={g.startDate}>{g.reason}</p>
+        ))}
+      </details>
+    </section>
   );
 }

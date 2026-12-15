@@ -1,0 +1,242 @@
+.gc.stack-md {
+  gap: 16px;
+}
+.gc h2,
+.gc h3 {
+  margin: 0;
+  line-height: 1.18;
+}
+.gc h2 {
+  font-size: 32px;
+  letter-spacing: -1.1px;
+}
+.gc h3 {
+  font-size: 20px;
+  letter-spacing: -0.5px;
+}
+.gc p {
+  margin: 7px 0;
+  color: var(--ink-muted);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.gc-head p {
+  margin-bottom: 0;
+}
+.gc-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.gc .gc-list {
+  padding: 21px 22px 14px;
+}
+.gc-files {
+  margin: 15px 0;
+}
+.gc-file {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) minmax(78px, auto) 106px;
+  gap: 9px;
+  align-items: center;
+  background: white;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  color: inherit;
+  border: none;
+  border-top: 1px solid var(--border);
+  width: 100%;
+  min-height: 45px;
+  text-align: left;
+  padding: 6px 1px;
+}
+.gc-file b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.gc-file span:first-child {
+  color: var(--ink-muted);
+}
+.gc-file:hover {
+  background: var(--surface-subtle);
+}
+.gc-file span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.gc-file .badge {
+  font-size: 12px;
+  justify-self: start;
+}
+.gc-cross {
+  color: var(--ink-soft);
+  text-decoration: line-through;
+}
+.gc-total {
+  background: var(--surface-lime);
+  border-radius: 14px;
+  padding: 13px 16px;
+}
+.gc-total b {
+  font-size: 23px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.7px;
+}
+.gc-total small {
+  display: block;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+.gc-actions {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gc-actions > .card,
+.gc-actions > .card-sky:not(dialog),
+.gc-actions > .card-lime {
+  border-radius: 18px;
+  padding: 22px;
+}
+.gc-actions p {
+  margin: 9px 0 17px;
+}
+.gc-actions .row {
+  gap: 7px;
+}
+.gc-actions .btn {
+  padding: 9px 14px;
+}
+.gc-link {
+  font: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 7px;
+}
+.gc-partner {
+  border: 1px dashed var(--border-partner);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-partner);
+}
+.gc .gc-slip {
+  width: min(950px, 94vw);
+  color: var(--ink);
+  padding: 25px;
+  max-height: 90dvh;
+}
+.gc-slip::backdrop {
+  background: #111b2880;
+  backdrop-filter: blur(4px);
+}
+.gc-slip .slip-box {
+  font-size: 15px;
+}
+.gc .split-episode {
+  scroll-margin-top: 90px;
+}
+.gc .gc-detail {
+  padding: 16px 22px;
+}
+.gc summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.gc details[open] > summary {
+  margin-bottom: 15px;
+}
+.gc .callout {
+  overflow-wrap: anywhere;
+}
+.gc .gc-actions .mono {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gc-total b,
+  .gc-slip[open],
+  .gc-actions > .stack-sm {
+    animation: gc-in 0.2s ease-out;
+  }
+  @keyframes gc-in {
+    from {
+      opacity: 0.1;
+      transform: translateY(4px);
+    }
+  }
+}
+@media (max-width: 1040px) {
+  .gc-grid {
+    grid-template-columns: 1fr;
+  }
+  .gc-actions {
+    grid-row: 1;
+  }
+}
+@media (max-width: 620px) {
+  .gc h2 {
+    font-size: 27px;
+  }
+  .gc .gc-list,
+  .gc-actions > .card,
+  .gc-actions > .card-sky:not(dialog),
+  .gc .gc-slip {
+    padding: 15px;
+  }
+  .gc-file {
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    padding: 9px 0;
+  }
+  .gc-file b {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .gc-file .badge {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .gc .gc-actions .btn {
+    padding: 8px 10px;
+  }
+  .gc .gc-total b {
+    font-size: 20px;
+  }
+  .gc .card-title {
+    overflow-wrap: anywhere;
+  }
+}
+@media print {
+  body:has(.gc-slip[open]) * {
+    visibility: hidden;
+  }
+  body:has(.gc-slip[open]) .gc-slip,
+  body:has(.gc-slip[open]) .gc-slip * {
+    visibility: visible;
+  }
+  .gc .gc-slip[open] {
+    position: fixed;
+    top: 0;
+    bottom: auto;
+    background: white;
+    width: 100%;
+    max-height: none;
+  }
+}
