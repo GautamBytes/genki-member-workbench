@@ -1,5 +1,7 @@
 # Genki Member Workbench
 
+[Watch the 3:13 demo](https://drive.google.com/file/d/1VQjA4tnOHJ7aBegDFSCIINRoPj8CQlUF/view)
+
 An **independent Genki-inspired local prototype** exploring three calm, member-facing workflows built around a shared synthetic cross-border journey (**Sofia Morales** in Bogotá, plus **Lukas Weber** and **Elena Rossi** for staggered contract transitions).
 
 > **Scope & Boundary Notice:** This prototype runs strictly locally with synthetic PDFs and mock partner events. It organizes member evidence and displays recorded partner updates. Coverage, reimbursement, and payment decisions belong exclusively to the relevant insurer or assistance partner. No live API calls, real patient data, emails, payments, or external submissions are performed.
@@ -45,7 +47,7 @@ HOST=127.0.0.1 PORT=4210 GENKI_DB=/tmp/genki-member-workbench.sqlite3 node dist/
 
 Open `http://127.0.0.1:4210` in your browser. Click **Reset Demo** (or run `curl -s -X POST http://127.0.0.1:4210/api/reset`) at any time to restore the exact opening state.
 
-For the local workflow checks and expected states, see [docs/demo-recording-runbook.md](docs/demo-recording-runbook.md).
+For the local workflow checks and expected states, see [docs/local-verification.md](docs/local-verification.md).
 
 ---
 
